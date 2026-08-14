@@ -559,7 +559,7 @@ Contributions are welcome! Please follow these steps:
 
 ## 📜 27. License
 
-License: To be determined
+License: To be determined.
 
 ---
 
