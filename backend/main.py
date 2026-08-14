@@ -29,6 +29,9 @@ app.add_middleware(
         "http://127.0.0.1:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
+
+        # Allow deployed frontend for now.
+        # We can replace this with the exact Vercel URL later.
         "*",
     ],
     allow_credentials=True,
@@ -38,27 +41,59 @@ app.add_middleware(
 
 
 # =========================================================
-# YOLO MODEL RELATIVE PATH
+# YOLO MODEL
 # =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent
+
 MODEL_PATH = BASE_DIR / "models" / "best.pt"
 
-# Fallback check if models directory contains weights or check runs directory
+# Fallback for local development if the model is somewhere else.
 if not MODEL_PATH.exists():
-    fallback_runs_path = BASE_DIR.parent / "runs" / "detect" / "taco_cleantrack_v2" / "weights" / "best.pt"
+    fallback_runs_path = (
+        BASE_DIR.parent
+        / "runs"
+        / "detect"
+        / "taco_cleantrack_v2"
+        / "weights"
+        / "best.pt"
+    )
+
     if fallback_runs_path.exists():
         MODEL_PATH = fallback_runs_path
 
+
 if not MODEL_PATH.exists():
-    print(f"\n❌ [CRITICAL ERROR] CleanTrack AI YOLO Model weights file not found at:\n   {MODEL_PATH}")
-    print("👉 Please place your trained 'best.pt' file into 'backend/models/best.pt' before starting backend!\n")
+    print(
+        "\n❌ [CRITICAL ERROR] CleanTrack AI YOLO Model weights "
+        "file not found at:"
+    )
+    print(f"   {MODEL_PATH}")
+    print(
+        "👉 Please place your trained 'best.pt' file into "
+        "'backend/models/best.pt' before starting backend!\n"
+    )
+
+    sys.exit(1)
+
 
 print(f"Loading CleanTrack AI model from: {MODEL_PATH} ...")
 
+
+# =========================================================
+# LOAD YOLO MODEL
+# =========================================================
+
 try:
     model = YOLO(str(MODEL_PATH))
+
+    # Render does not provide a CUDA GPU.
+    # YOLO inference is therefore explicitly performed on CPU.
+    model.to("cpu")
+
     print("✅ Model loaded successfully.")
+    print("✅ Inference device: CPU")
+
 except Exception as e:
     print(f"❌ Failed to load YOLO model: {e}")
     sys.exit(1)
@@ -355,7 +390,11 @@ async def analyze_image(
         results = model.predict(
             source=image,
             conf=0.15,
-            device=0,
+
+            # IMPORTANT:
+            # Render does not have CUDA.
+            device="cpu",
+
             verbose=False
         )
 
@@ -550,6 +589,8 @@ def root():
         "service": "CleanTrack AI",
 
         "model": "TACO Waste Detection",
+
+        "device": "CPU",
 
         "endpoints": [
             "/detect",
