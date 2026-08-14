@@ -1,213 +1,568 @@
-# 🌿 CleanTrack AI — Smart Waste Management & Urban Sanitation Platform
+# 🚮 CleanTrack AI
 
-> **AI-Powered Waste Detection, Severity Assessment, Dynamic Route Optimization & Community Cleanliness Rewards System**
+> **AI-Powered Smart Waste Reporting, Verification & Municipal Collection Management Platform**
 
-CleanTrack AI is an end-to-end urban cleanliness system designed for citizens, municipal authorities, and collection vehicle drivers. It leverages custom YOLO computer vision models to detect waste from camera uploads, automatically calculate severity, route drivers efficiently using OSRM road graphs, and incentivize citizens through a municipal verification points system.
+![React](https://img.shields.io/badge/React-19.1.0-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-7.1.2-646CFF?style=flat-square&logo=vite&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.100.0-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=flat-square&logo=python&logoColor=white)
+![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-00FFFF?style=flat-square)
+![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=flat-square&logo=leaflet&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 
 ---
 
-## 🏗️ System Architecture Flow
+## 📖 1. Project Overview
+
+**CleanTrack AI** is an end-to-end, intelligent urban sanitation and waste management ecosystem developed for the **Smart India Hackathon (SIH)**. It bridges the gap between citizens, municipal authorities, and waste collection drivers by digitizing waste complaint lifecycles.
 
 ```
-[ Citizen Photo Capture ] 
-          ↓
-[ POST /detect (FastAPI Backend + YOLOv8) ]
-          ↓
-[ AI Classification & Automated Severity Assessment ]
-          ↓
-[ Municipal Collection Route Optimization (OSRM) ]
-          ↓
-[ Driver Pickup & Continuous GPS Tracking ]
-          ↓
-[ Municipal Authority Verification ]
-          ↓
-[ +10 CleanPoints Awarded & Civic Leaderboard Updated ]
+Citizens (Report & Track)
+       ↓
+AI Waste Detection (YOLOv8 & Automated Severity Engine)
+       ↓
+Municipal Verification (Authority Approval)
+       ↓
+Drivers (Live GPS Tracking & OSRM Route Optimization)
+       ↓
+Waste Collection & Verification
+       ↓
+CleanPoints Rewards & Public Cleanliness Leaderboard
+```
+
+### Key Highlights:
+- **Citizen Empowerment**: Citizens capture photos of waste spots using device cameras or uploads. The browser captures real-time GPS coordinates to pinpoint litter locations.
+- **Computer Vision Intelligence**: A custom-trained **YOLOv8 AI model** detects 18 distinct waste categories, counts objects, assesses confidence levels, and automatically calculates severity (`Low`, `Medium`, `High`) without user bias.
+- **Municipal Oversight & Verification**: Municipal authorities review waste reports before dispatching drivers and officially verify cleaned spots.
+- **Smart Driver Dispatch & Routing**: Drivers access an interactive **Leaflet map** showing assigned pick-up locations. Real-time driver GPS tracking and **OSRM road graph shortest route optimization** streamline collection journeys.
+- **Incentivized Sanitation (CleanPoints)**: Citizens earn **+10 CleanPoints** exclusively upon official municipal verification, preventing fraudulent reports while fostering civic engagement.
+- **Public Cleanliness Competition**: Dynamic area rankings spotlight top-performing sectors based on verified clearance rates.
+- **Multilingual AI Environmental Assistant**: A 10-language floating AI chatbot (`English`, `Hindi`, `Gujarati`, `Marathi`, `Bengali`, `Tamil`, `Telugu`, `Kannada`, `Malayalam`, `Punjabi`) answers citizen queries on recycling, waste segregation, composting, e-waste, and personal report statuses.
+
+---
+
+## 🛑 2. The Problem
+
+Urban centers face critical sanitation challenges due to traditional, unorganized waste management systems:
+
+- **Illegal Dumping & Unmanaged Garbage**: Litter hotspots accumulate rapidly without centralized tracking.
+- **Delayed Municipal Response**: Lack of real-time visibility prevents municipal staff from prioritizing high-severity dumping.
+- **Lack of Citizen Participation & Transparency**: Citizens feel disincentivized to report waste when complaint statuses remain opaque.
+- **Inefficient Collection Routing**: Collection vehicles drive sub-optimal paths, increasing fuel consumption and operational costs.
+- **Fraudulent / Duplicate Complaints**: Difficulty distinguishing valid complaints from duplicate or fake submissions.
+- **Language Barriers**: Diverse urban populations struggle to access municipal guidelines due to language constraints.
+
+---
+
+## 💡 3. Our Solution
+
+CleanTrack AI introduces an automated, closed-loop waste resolution workflow:
+
+```mermaid
+graph TD
+    A[Citizen Photo Capture] -->|GPS Location Attached| B[POST /detect Backend]
+    B -->|YOLOv8 AI Inference| C[Category & Severity Analysis]
+    C -->|Generate CleanTrack ID| D[Report Submitted to Queue]
+    D --> E[Municipal Review & Verification]
+    E -->|Approved| F[Driver Collection Queue]
+    F -->|OSRM Road Optimization| G[Driver Pickup & Live GPS]
+    G -->|Collection Complete| H[Municipal Final Verification]
+    H -->|Award +10 CleanPoints| I[Citizen Points Balance Updated]
+    H -->|Update Score| J[Public Civic Leaderboard]
 ```
 
 ---
 
-## 📋 Prerequisites
+## ✨ 4. Key Features
 
-Before running CleanTrack AI, ensure you have the following software installed:
+### 🤖 AI Waste Detection
+- **Model Architecture**: Ultralytics YOLOv8 object detection model.
+- **Supported Waste Classes (18 Categories)**:
+  - `Aluminium-foil`, `Bottle`, `Bottle-cap`, `Broken-glass`, `Can`, `Carton`, `Cigarette`, `Cup`, `Lid`, `Other-litter`, `Other-plastic`, `Paper`, `Plastic-bag-wrapper`, `Plastic-container`, `Pop tab`, `Straw`, `Styrofoam-piece`, `Unlabeled-litter`.
+- **Automated Severity Engine**:
+  - Evaluates total object counts and high-risk hazard items (`Broken-glass`, `Cigarette`).
+  - Assigns `High`, `Medium`, or `Low` severity automatically to prioritize municipal dispatches.
 
-- **Node.js**: `v18.0.0` or higher ([Download Node.js](https://nodejs.org/))
-- **npm**: `v9.0.0` or higher (Bundled with Node.js)
-- **Python**: `3.9` to `3.11` ([Download Python](https://www.python.org/))
-- **Git**: Latest version ([Download Git](https://git-scm.com/))
+### 📸 Smart Waste Reporting
+- Camera capture or gallery upload.
+- Automatic location tagging (Latitude / Longitude / Area Sector).
+- Unique CleanTrack Report ID generation (`CT-YYYY-XXXXXX`).
+- Real-time status lifecycle: `Reported` $\rightarrow$ `Collected` $\rightarrow$ `Verified` / `Rejected`.
+
+### 📍 GPS & Geolocation
+- HTML5 Browser Geolocation API captures exact user coordinates.
+- Reverse area mapping resolves coordinates to civic sectors.
+
+### 🗺️ Interactive Maps & Driver Navigation
+- Leaflet & React-Leaflet map integration.
+- Custom map markers for waste spots and collection trucks.
+- Real-time driver GPS tracking (`navigator.geolocation.watchPosition`).
+- **OSRM (Open Source Routing Machine)** road graph integration for shortest collection path calculation.
+
+### 🏛️ Municipal & Admin Dashboards
+- Verification queue for municipal officers.
+- Fleet monitoring panel tracking active drivers, live coordinates, and pickup counts.
+- Official verification toggle triggering point rewards and area score updates.
+
+### 🔐 Role-Based Authentication
+Four distinct user roles with dedicated routing and access controls:
+- **Citizen**: Submit waste reports, view personal reports, track CleanPoints, access public leaderboard, chat with AI assistant.
+- **Municipal Staff**: Review and verify waste reports, monitor driver routes, oversee collection operations.
+- **Driver**: Access assigned pick-up spots, broadcast live location, navigate optimized routes, mark reports collected.
+- **Administrator**: System-wide fleet overview, driver registration, civic cleanliness monitoring.
+
+### 🏆 CleanPoints System
+- **Verification-Only Reward**: **+10 CleanPoints** awarded **ONLY** when municipal staff officially verifies a report.
+- **Zero Fraud Policy**: Submitting a report, AI detection, driver assignment, or driver collection awards **0 points**. Rejected reports receive **0 points**.
+- **Anti-Duplication Protection**: `pointsAwarded` boolean flag ensures a report can **NEVER** award points twice.
+
+### 🏆 Public Cleanliness Competition
+- Public citizen leaderboard ranking residents by CleanPoints and verified reports.
+- Sector cleanliness scoring reflecting verified clearance rates.
+
+### 🌐 Multilingual AI Environmental Assistant
+- Floating chat widget in bottom-right corner.
+- Persisted language selection (`localStorage`) supporting 10 languages:
+  - 🇬🇧 English, 🇮🇳 Hindi, 🇮🇳 Gujarati, 🇮🇳 Marathi, 🇮🇳 Bengali, 🇮🇳 Tamil, 🇮🇳 Telugu, 🇮🇳 Kannada, 🇮🇳 Malayalam, 🇮🇳 Punjabi.
+- Answers questions on recycling, waste segregation (wet/dry/hazardous), home composting, e-waste safety, plastic reduction, and queries personal report statuses.
 
 ---
 
-## 🚀 Quick Start Guide for New Developers
+## 👥 5. User Roles & Capabilities
 
-Follow these step-by-step instructions to set up and run CleanTrack AI locally from scratch.
+| Role | Primary Responsibilities | Key Capabilities |
+|---|---|---|
+| **Citizen** | Waste Reporting & Civic Participation | Photo capture, GPS tagging, CleanPoints tracking, leaderboard viewing, AI Chatbot |
+| **Driver** | Waste Collection & Route Execution | View assigned reports, live location streaming, OSRM shortest route navigation, mark collected |
+| **Municipal Staff** | Verification & Operations Management | Inspect driver routes, verify waste reports, award CleanPoints, monitor clearance |
+| **Administrator** | System Oversight & Fleet Control | Active driver fleet management, global system monitoring, civic rankings oversight |
 
-### 1. Clone the Repository
+---
 
+## 🔄 6. Complete System Flow
+
+1. **Login**: User authenticates as a Citizen, Municipal Staff, Driver, or Administrator.
+2. **Report Creation**: Citizen captures a photo of waste. Geolocation attaches coordinates.
+3. **AI Inference**: Photo is posted to `/detect`. YOLOv8 identifies waste categories and computes severity (`Low`, `Medium`, `High`).
+4. **Queue Entry**: Report is saved to persistent storage with unique ID (`CT-2026-A8F3B9`) and initial status `pending` verification.
+5. **Municipal Inspection**: Municipal staff views report queue on the Municipal Dashboard.
+6. **Driver Pickup**: Driver views assigned report markers on the Leaflet map, calculates shortest route via OSRM, and marks report `collected`.
+7. **Official Verification**: Municipal officer inspects collected report and clicks **Officially Verify**.
+8. **Point Reward**: System verifies `pointsAwarded === false`, awards **+10 CleanPoints** to the reporting citizen, and sets `pointsAwarded = true`.
+9. **Leaderboard Update**: The Citizen Community Leaderboard and sector cleanliness score update in real time.
+
+---
+
+## 🧪 7. AI Waste Detection (Technical Detail)
+
+### Model Configuration
+- **Framework**: Ultralytics YOLOv8
+- **Model File Location**: `backend/models/best.pt` (Size: **5.97 MB**)
+- **Inference Mode**: PyTorch evaluation mode with confidence threshold `0.25`.
+
+### Supported 18 Waste Categories
+
+| Category | Type | Common Items |
+|---|---|---|
+| `Bottle` | Plastic / Glass | Water bottles, soda bottles |
+| `Bottle-cap` | Plastic / Metal | Bottle closures |
+| `Can` | Metal | Aluminum beverage cans, tin cans |
+| `Carton` | Paperboard | Milk cartons, juice boxes, shipping boxes |
+| `Plastic-container` | Plastic | Food containers, tubs |
+| `Plastic-bag-wrapper` | Soft Plastic | Shopping bags, food wrappers |
+| `Paper` | Paper | Newspapers, flyers, office paper |
+| `Broken-glass` | High-Risk Hazard | Glass shards, broken bottles |
+| `Cigarette` | High-Risk Hazard | Cigarette butts |
+| `Aluminium-foil` | Metal | Food wrapping foil |
+| `Cup` | Disposable | Coffee cups, plastic cups |
+| `Lid` | Plastic / Paper | Cup lids |
+| `Straw` | Plastic | Drinking straws |
+| `Styrofoam-piece` | Foam | Insulation, food packaging |
+| `Pop tab` | Metal | Can pull tabs |
+| `Other-litter` | General Litter | Miscellaneous waste |
+| `Other-plastic` | Plastic | Unclassified plastics |
+| `Unlabeled-litter` | General Litter | Uncategorized debris |
+
+---
+
+## ⚡ 8. Automated Severity Engine
+
+Severity is calculated deterministically inside `backend/main.py` based on detection output:
+
+```python
+HIGH_RISK_WASTE = {"Broken-glass", "Cigarette"}
+
+# Severity Rule Logic:
+if total_objects >= 6 or (total_objects >= 3 and has_high_risk):
+    severity = "High"
+elif total_objects >= 3 or has_high_risk:
+    severity = "Medium"
+else:
+    severity = "Low"
+```
+
+- **High Severity**: 6+ waste objects or multiple high-risk hazard items (sharded glass, cigarettes). Dispatched with route priority.
+- **Medium Severity**: 3-5 waste objects or presence of single high-risk item.
+- **Low Severity**: 1-2 minor litter items.
+
+---
+
+## 🏆 9. CleanPoints System Logic
+
+```
+Citizen Submits Report     --> 0 CleanPoints
+AI Detects Waste           --> 0 CleanPoints
+Driver Pickup              --> 0 CleanPoints
+Municipal Verification     --> +10 CleanPoints (Authoritative Trigger)
+Report Rejection           --> 0 CleanPoints
+```
+
+### Anti-Duplication Safeguard
+```javascript
+// Verification Handler (reportStorage.js)
+if (verificationStatus === "verified" && !report.pointsAwarded) {
+    report.cleanPoints = 10;
+    report.pointsAwarded = true; // Permanent flag prevents double counting
+}
+```
+
+---
+
+## 📊 10. Public Cleanliness Competition Leaderboard
+
+*Example Community Leaderboard Representation (Calculated dynamically from verified reports):*
+
+| Rank | Citizen | Verified Reports | Total CleanPoints |
+|---|---|---|---|
+| 🥇 | Aarav Sharma | 15 | 150 pts |
+| 🥈 | Priya Patel | 12 | 120 pts |
+| 🥉 | Rahul Verma | 9 | 90 pts |
+| #4 | Neha Gupta | 7 | 70 pts |
+| #5 | Prerak (Citizen) | 2 | 20 pts |
+
+---
+
+## 💬 11. Multilingual Environmental AI Assistant
+
+The chatbot (`src/utils/chatAssistant.js`) combines intent classification, localized dictionaries across 10 languages, and real application data integration.
+
+### Example User Queries:
+- *"How can I reduce plastic waste?"* $\rightarrow$ Explains single-use reduction habits.
+- *"What can I recycle?"* $\rightarrow$ Lists paper, cardboard, aluminum cans, glass, and PET #1 bottles.
+- *"How should I segregate waste?"* $\rightarrow$ Guides green (wet), blue (dry), and red (hazardous) bins.
+- *"How many points do I have?"* $\rightarrow$ Queries `reportStorage.js` and returns exact points balance (e.g. *"You currently have 20 CleanPoints from 2 verified reports"*).
+- *"How do I report waste?"* $\rightarrow$ Step-by-step camera & GPS guidance.
+
+---
+
+## 🗺️ 12. Map and Route System
+
+- **Map Library**: React-Leaflet (`react-leaflet`, `leaflet`).
+- **Tiles**: OpenStreetMap standard tile layer (`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`).
+- **Route Optimization Engine**: Open Source Routing Machine (OSRM) REST API (`https://router.project-osrm.org/route/v1/driving/...`).
+- **Haversine Distance Sorting**: Nearest-neighbor stop ordering prioritized by report severity weight (`High`: 10x, `Medium`: 3x, `Low`: 1x).
+
+---
+
+## 📐 13. System Architecture
+
+```mermaid
+graph LR
+    subgraph Frontend [React 19 + Vite]
+        UI[User Interface]
+        AuthContext[Auth Context]
+        ReportStorage[Report Storage]
+        PointsSystem[Points Engine]
+        ChatAssistant[Multilingual Chat Engine]
+    end
+
+    subgraph Backend [FastAPI + Python]
+        FastAPIApp[main.py Server]
+        YOLOModel[YOLOv8 best.pt]
+        SeverityEngine[Severity Calculator]
+    end
+
+    subgraph External [Open Services]
+        OSRM[OSRM Route Engine]
+        OSM[OpenStreetMap Tiles]
+    end
+
+    UI -->|POST /detect Image Payload| FastAPIApp
+    FastAPIApp --> YOLOModel
+    YOLOModel --> SeverityEngine
+    SeverityEngine -->|JSON Detections & Severity| UI
+    UI --> ReportStorage
+    ReportStorage --> PointsSystem
+    UI -->|Routing Queries| OSRM
+    UI -->|Map Rendering| OSM
+```
+
+---
+
+## 🛠️ 14. Tech Stack
+
+| Component | Technology | Description |
+|---|---|---|
+| **Frontend Core** | React 19, Vite 7 | Fast single-page application framework |
+| **Styling** | Vanilla CSS | SIH-grade responsive custom styling & glassmorphism |
+| **Icons** | Lucide React | Modern UI iconography |
+| **Mapping** | Leaflet, React-Leaflet | Interactive map views & custom markers |
+| **Route Optimization** | OSRM API | Road network driving route geometry |
+| **Backend Framework** | Python 3.9+, FastAPI, Uvicorn | High-performance asynchronous REST API |
+| **AI / ML Model** | Ultralytics YOLOv8, PyTorch | Custom computer vision object detection model |
+| **Image Processing** | Pillow (PIL) | In-memory image decoding and preprocessing |
+| **Client Storage** | HTML5 LocalStorage | Client-side session and report state persistence |
+
+---
+
+## 📁 15. Repository Project Structure
+
+```
+CleanTrack-AI/
+├── backend/
+│   ├── main.py                 # Primary FastAPI Backend Server (POST /detect)
+│   ├── app.py                  # Flask Utility Backend Server
+│   ├── requirements.txt        # Python Dependencies List
+│   └── models/
+│       └── best.pt             # Trained YOLO Object Detection Model (5.97 MB)
+├── server/
+│   └── server.js               # Node.js Server Utility
+├── src/
+│   ├── components/             # Reusable UI Components (MultilingualChat, etc.)
+│   ├── context/                # React Context Providers (AuthContext.jsx)
+│   ├── pages/                  # Page Views (Home, ReportWaste, MyReports, DriverDashboard, AdminDashboard, Login)
+│   └── utils/                  # Utility Engines (reportStorage.js, pointsSystem.js, chatAssistant.js, areaUtils.js, cleanlinessScore.js)
+├── public/                     # Static Web Assets
+├── .env.example                # Environment Variable Template (VITE_API_URL=http://localhost:8000)
+├── .gitignore                  # Git Exclusion Rules
+├── package.json                # Frontend Node Dependencies & Scripts
+├── vite.config.js              # Vite Build Configuration
+└── README.md                   # Project Documentation
+```
+
+---
+
+## 📥 16. Developer Installation Guide
+
+### Prerequisites
+- **Git**
+- **Node.js** (`v18+`) and **npm** (`v9+`)
+- **Python** (`3.9+`) and `pip`
+
+### Step 1: Clone Repository
 ```bash
-git clone https://github.com/your-username/cleantrack-ai.git
-cd cleantrack-ai
+git clone https://github.com/Prerak1711/CleanTrack-AI.git
+cd CleanTrack-AI
 ```
 
----
-
-### 2. Frontend Setup (React + Vite)
-
-Install the required Node package dependencies:
-
+### Step 2: Install Frontend Dependencies
 ```bash
 npm install
 ```
 
-Create a `.env` file from `.env.example`:
-
+### Step 3: Set Up Python Virtual Environment & Backend
 ```bash
-cp .env.example .env
+# Navigate to backend directory
+cd backend
+
+# Create Virtual Environment
+python -m venv venv
+
+# Activate Virtual Environment
+# On Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# On macOS / Linux:
+source venv/bin/activate
+
+# Install Dependencies
+pip install -r requirements.txt
 ```
 
-*Default `.env` contents:*
+### Step 4: Verify Model Weights Location
+Ensure `best.pt` (5.97 MB) is present at:
+```
+CleanTrack-AI/backend/models/best.pt
+```
+
+---
+
+## 🚀 17. Running the Project
+
+### 1. Start FastAPI Backend (Terminal 1)
+```bash
+# From CleanTrack-AI root directory
+python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+```
+*Backend server runs at `http://localhost:8000`.*
+
+### 2. Start React Frontend (Terminal 2)
+```bash
+# From CleanTrack-AI root directory
+npm run dev
+```
+*Frontend web app runs at `http://localhost:5173/` (or `http://localhost:5174/`).*
+
+---
+
+## 🔐 18. Environment Variables
+
+Create a `.env` file in the root directory based on `.env.example`:
+
 ```env
 VITE_API_URL=http://localhost:8000
 ```
 
+| Variable | Default Value | Description |
+|---|---|---|
+| `VITE_API_URL` | `http://localhost:8000` | Base URL of the FastAPI backend detection service |
+
 ---
 
-### 3. Backend Setup (FastAPI + YOLO AI)
+## 📡 19. API Reference
 
-Navigate to the backend directory (`cleantrack-yolo`):
-
-```bash
-cd ../cleantrack-yolo
-```
-
-Create a Python Virtual Environment:
-
-- **Windows (PowerShell)**:
-  ```powershell
-  python -m venv venv
-  .\venv\Scripts\Activate.ps1
-  ```
-- **macOS / Linux**:
-  ```bash
-  python3 -m venv venv
-  source venv/bin/activate
+### Health Check
+- **Endpoint**: `GET /`
+- **Description**: Returns API status and model load confirmation.
+- **Response Example**:
+  ```json
+  {
+    "service": "CleanTrack AI",
+    "status": "online",
+    "version": "1.0.0"
+  }
   ```
 
-Install Python Backend Dependencies:
+### Detect Waste
+- **Endpoint**: `POST /detect`
+- **Content-Type**: `multipart/form-data`
+- **Request Body**:
+  - `file`: Image file (`JPEG` / `PNG`)
+- **Description**: Performs YOLOv8 object detection on the uploaded image and evaluates waste severity.
 
-```bash
-pip install -r backend/requirements.txt
+---
+
+## 📄 20. Detection Response JSON Example
+
+```json
+{
+  "success": true,
+  "wasteDetected": true,
+  "verificationStatus": "review",
+  "category": "Bottle",
+  "confidence": 0.89,
+  "objectCount": 4,
+  "wasteTypes": ["Bottle", "Plastic-container"],
+  "severity": "Medium",
+  "severityScore": 4,
+  "severityReason": "Moderate waste volume detected (4 items).",
+  "imageWidth": 640,
+  "imageHeight": 480,
+  "detections": [
+    {
+      "class": "Bottle",
+      "confidence": 0.89,
+      "box": [120.5, 80.2, 340.0, 410.1]
+    },
+    {
+      "class": "Plastic-container",
+      "confidence": 0.82,
+      "box": [400.1, 150.0, 580.4, 390.8]
+    }
+  ]
+}
 ```
 
 ---
 
-### 4. YOLO AI Model Weights Setup (`best.pt`)
+## 🔒 21. Security & Privacy
 
-The trained object detection model (`best.pt`) is **5.97 MB** and is included in the project repository under relative paths.
-
-#### 📍 Model File Location
-
-Ensure the trained model weight file is placed at **EXACTLY** this path:
-
-```
-cleantrack-yolo/
-└── backend/
-    └── models/
-        └── best.pt  <-- Place 'best.pt' file here!
-```
-
-> **Note on Storage**: At **5.97 MB**, `best.pt` is lightweight and fits easily within normal Git storage limits (under 100 MB). Git LFS is optional.
+- **Sanitized Citizen Queries**: The AI Chatbot includes a `PRIVACY_GUARD` intent preventing unauthorized access to other users' private reports, credentials, or driver contact numbers.
+- **Verification-Gated Rewards**: Points are strictly awarded via server/storage state updates during municipal verification, preventing client-side point manipulation.
+- **Secret Protection**: Sensitive environment variables are kept out of git tracking (`.gitignore`).
 
 ---
 
-## 🏃 Running CleanTrack AI locally
+## ⚠️ 22. Limitations
 
-### Step A: Launch the Backend AI Service (Terminal 1)
-
-With your virtual environment activated in `cleantrack-yolo`:
-
-```bash
-python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-*Expected Terminal Output:*
-```
-Loading CleanTrack AI model from: .../backend/models/best.pt ...
-✅ Model loaded successfully.
-INFO:     Started server process
-INFO:     Uvicorn running on http://0.0.0.0:8000
-```
+- **Browser Storage**: Prototype state is persisted via HTML5 LocalStorage.
+- **Client Geolocation**: GPS accuracy depends on device hardware and browser permission settings.
+- **Development Server**: For local testing, both the FastAPI backend and Vite frontend must run concurrently.
 
 ---
 
-### Step B: Launch the Frontend Web Application (Terminal 2)
+## 🔮 23. Future Enhancements
 
-In `cleantrack-ai` directory:
-
-```bash
-npm run dev
-```
-
-*Expected Terminal Output:*
-```
-  VITE v7.3.6  ready in 420 ms
-
-  ➜  Local:   http://localhost:5173/
-```
+- 🗄️ **Cloud Database & Storage**: Migration from LocalStorage to PostgreSQL / MongoDB and AWS S3 for image uploads.
+- 📱 **Mobile Application**: Native React Native / Flutter cross-platform mobile apps.
+- 🔔 **Push Notifications**: Real-time SMS and push alerts when a citizen's report is verified or cleaned.
+- 🎁 **CleanPoints Marketplace**: Reward redemption partner integration (discounts on public transit, civic utility bills).
+- 🎙️ **Voice AI Assistant**: Multilingual voice input and text-to-speech for accessible reporting.
 
 ---
 
-### Step C: Open CleanTrack AI in Browser
+## 🎯 24. SIH Presentation Demo Flow
 
-Open your browser and navigate to:
-```
-http://localhost:5173/
-```
+Follow this step-by-step presentation script during Hackathon judging:
 
----
-
-## 🔑 Demo Role Credentials
-
-CleanTrack AI features role-based access control out of the box:
-
-| Role | Username / Email | Password | Access & Capabilities |
-|---|---|---|---|
-| **Citizen** | `citizen` | `citizen123` | Submit waste reports, camera/GPS, CleanPoints, Multilingual AI Chat |
-| **Municipal Staff** | `municipal` | `municipal123` | Driver dashboard, route inspection, official report verification |
-| **Administrator** | `admin` | `admin123` | Active driver fleet tracking, system configuration, civic rankings |
-
----
-
-## 🛠️ How Frontend Communicates With Backend
-
-1. When a citizen clicks **Report Waste** and captures a photo, the browser calls:
-   `POST ${VITE_API_URL}/detect` (Default: `http://localhost:8000/detect`) with a `multipart/form-data` image payload.
-2. The **FastAPI backend** passes the image array to the PyTorch/YOLO instance (`best.pt`).
-3. YOLO returns bounding box coordinates, detected categories (bottles, bags, cans, etc.), and confidence scores.
-4. The backend calculates severity (`Low`, `Medium`, `High`) based on object count and high-risk items (e.g. broken glass) and returns JSON data to React.
-5. The citizen submits the report, which enters the **Municipal Verification Pipeline**.
-6. When municipal staff clicks **Officially Verify**, **+10 CleanPoints** are awarded to the citizen and the civic leaderboard updates automatically.
+1. **Citizen Portal (`/login` $\rightarrow$ Citizen)**:
+   - Login as `citizen` / `citizen123`.
+   - Click **Report Waste** $\rightarrow$ Capture/upload a waste photo.
+   - Show instant **YOLO AI Detection** output (Category, Confidence, Object Count, Automated Severity).
+   - Submit report and highlight generated Report ID (`CT-2026-XXXXXX`).
+   - Check CleanPoints balance $\rightarrow$ Note that points remain **0** (Pending Verification).
+2. **Municipal Verification (`/login` $\rightarrow$ Municipal)**:
+   - Switch role to Municipal Staff (`municipal` / `municipal123`).
+   - Open report queue $\rightarrow$ Inspect submitted waste report.
+   - Click **Officially Verify Report**.
+3. **Driver Dispatch & Route (`/login` $\rightarrow$ Driver)**:
+   - Switch role to Driver (`driver` / `driver123`).
+   - View assigned waste markers on the **Leaflet map**.
+   - Inspect **OSRM Shortest Route** and mark report **Collected**.
+4. **Reward & Leaderboard Verification (`/login` $\rightarrow$ Citizen)**:
+   - Return to Citizen Dashboard.
+   - Show updated **CleanPoints balance (+10 pts)** and Point History Log.
+   - View **Public Community Leaderboard**.
+   - Open **Multilingual Chatbot** $\rightarrow$ Select Hindi/Gujarati/Tamil $\rightarrow$ Ask *"How many points do I have?"* to verify real data response.
 
 ---
 
-## ❓ Troubleshooting & Common Errors
+## 📸 25. Screenshots
 
-### 1. `❌ [CRITICAL ERROR] CleanTrack AI YOLO Model weights file not found`
-- **Cause**: `best.pt` is missing from `backend/models/best.pt`.
-- **Fix**: Copy `best.pt` into `cleantrack-yolo/backend/models/best.pt`.
+### Citizen Dashboard & CleanPoints Rewards
+<!-- Add screenshot here -->
 
-### 2. `NetworkError: Failed to fetch` on Report Waste
-- **Cause**: Backend API server is not running on port 8000 or CORS is blocked.
-- **Fix**: Ensure Uvicorn is running (`uvicorn backend.main:app --port 8000`) and verify `VITE_API_URL` in `.env`.
+### AI Waste Detection & Severity Analysis
+<!-- Add screenshot here -->
 
-### 3. PyTorch / CUDA Architecture Mismatch
-- **Cause**: Incompatible PyTorch build for host GPU.
-- **Fix**: Install CPU-only PyTorch for general compatibility:
-  ```bash
-  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-  ```
+### Municipal Verification & Fleet Inspection
+<!-- Add screenshot here -->
+
+### Driver Dashboard & OSRM Route Navigation
+<!-- Add screenshot here -->
+
+### Multilingual Environmental AI Assistant
+<!-- Add screenshot here -->
 
 ---
 
-## 📜 License & Acknowledgments
+## 🤝 26. Contributing
 
-Built for the **Smart India Hackathon (SIH)**. Powered by React, Vite, FastAPI, PyTorch, Ultralytics YOLOv8, Leaflet, and Lucide React.
+Contributions are welcome! Please follow these steps:
+
+1. Fork the Repository.
+2. Create a Feature Branch (`git checkout -b feature/SmartSanitation`).
+3. Commit Changes (`git commit -m 'Add Smart Sanitation Feature'`).
+4. Push to Branch (`git push origin feature/SmartSanitation`).
+5. Open a Pull Request.
+
+---
+
+## 📜 27. License
+
+License: To be determined.
+
+---
+
+## 🏆 28. SIH Project Summary
+
+**CleanTrack AI** transforms waste management from a passive complaint system into an intelligent, verified, and incentive-driven municipal workflow. By integrating **YOLOv8 computer vision**, **OSRM route optimization**, **verification-gated CleanPoints**, and a **10-language AI environmental assistant**, CleanTrack AI empowers citizens and municipal authorities to build cleaner, smarter, and sustainable cities together.
