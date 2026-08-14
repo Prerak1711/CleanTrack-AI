@@ -1,10 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, {
+    createContext,
+    useContext,
+    useState,
+    useEffect,
+} from "react";
+
 import {
     authenticateUser,
     getStoredSession,
     saveSession,
     clearSession,
-    DEMO_USERS,
 } from "../utils/auth";
 
 const AuthContext = createContext(null);
@@ -13,63 +18,122 @@ export function AuthProvider({ children }) {
     const [currentUser, setCurrentUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // Restore active session or auto-initialize default Citizen session
+    /*
+     * Restore an existing login session.
+     *
+     * IMPORTANT:
+     * We do NOT automatically create a demo user here.
+     * A new visitor must see the Login page first.
+     */
     useEffect(() => {
-        let session = getStoredSession();
-        if (!session) {
-            session = {
-                id: DEMO_USERS[0].id,
-                name: DEMO_USERS[0].name,
-                email: DEMO_USERS[0].email,
-                role: DEMO_USERS[0].role,
-                subtitle: DEMO_USERS[0].subtitle,
-                loginTime: new Date().toISOString(),
-            };
-            saveSession(session);
+        try {
+            const session = getStoredSession();
+
+            if (session) {
+                setCurrentUser(session);
+            } else {
+                setCurrentUser(null);
+            }
+        } catch (error) {
+            console.error(
+                "Failed to restore authentication session:",
+                error
+            );
+
+            clearSession();
+            setCurrentUser(null);
+        } finally {
+            setIsLoading(false);
         }
-        setCurrentUser(session);
-        setIsLoading(false);
     }, []);
 
-    // Login action
+    /*
+     * Login
+     */
     const login = async (email, password) => {
         setIsLoading(true);
+
         try {
             const sessionData = authenticateUser(email, password);
+
             if (!sessionData) {
-                setIsLoading(false);
-                return { success: false, error: "Invalid credentials. Try demo email or username." };
+                return {
+                    success: false,
+                    error:
+                        "Invalid credentials. Please check your email/username and password.",
+                };
             }
 
+            // Store the authenticated session
             saveSession(sessionData);
+
+            // Update application authentication state
             setCurrentUser(sessionData);
+
+            return {
+                success: true,
+                user: sessionData,
+            };
+        } catch (error) {
+            console.error("Authentication error:", error);
+
+            return {
+                success: false,
+                error:
+                    "Authentication failed. Please try again.",
+            };
+        } finally {
             setIsLoading(false);
-            return { success: true, user: sessionData };
-        } catch (err) {
-            setIsLoading(false);
-            return { success: false, error: "Authentication failed. Please try again." };
         }
     };
 
-    // Logout action
+    /*
+     * Logout
+     */
     const logout = () => {
-        clearSession();
+        try {
+            clearSession();
+        } catch (error) {
+            console.error(
+                "Failed to clear authentication session:",
+                error
+            );
+        }
+
         setCurrentUser(null);
     };
 
-    // Check if user has a specific role
+    /*
+     * Check whether the current user has a specific role.
+     *
+     * Supports:
+     * hasRole("citizen")
+     * hasRole("admin")
+     * hasRole(["admin", "municipal"])
+     */
     const hasRole = (role) => {
-        if (!currentUser) return false;
+        if (!currentUser) {
+            return false;
+        }
+
         if (Array.isArray(role)) {
             return role.includes(currentUser.role);
         }
+
         return currentUser.role === role;
     };
 
+    /*
+     * Authentication context value
+     */
     const value = {
         currentUser,
-        isAuthenticated: !!currentUser,
+
+        // User is authenticated only when a real session exists
+        isAuthenticated: Boolean(currentUser),
+
         isLoading,
+
         login,
         logout,
         hasRole,
@@ -82,10 +146,19 @@ export function AuthProvider({ children }) {
     );
 }
 
+/*
+ * Hook for accessing authentication state
+ */
 export function useAuth() {
     const context = useContext(AuthContext);
+
     if (!context) {
-        throw new Error("useAuth must be used within an AuthProvider");
+        throw new Error(
+            "useAuth must be used within an AuthProvider"
+        );
     }
+
     return context;
 }
+
+export default AuthContext;
