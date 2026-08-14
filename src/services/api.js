@@ -1,30 +1,60 @@
 import axios from "axios";
 
+// =========================================================
+// API CONFIGURATION
+// =========================================================
+//
 // Local development:
 // VITE_API_URL=http://localhost:8000
 //
 // Production:
-// VITE_API_URL=https://YOUR-RENDER-BACKEND.onrender.com
+// VITE_API_URL=https://cleantrack-ai-backend.onrender.com
+//
+// =========================================================
 
 const API_BASE_URL =
-    import.meta.env.VITE_API_URL || "http://localhost:8000";
+    import.meta.env.VITE_API_URL ||
+    "https://cleantrack-ai-backend.onrender.com";
+
+
+// =========================================================
+// AXIOS CLIENT
+// =========================================================
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
-    headers: {
-        "Content-Type": "application/json",
-    },
+
     timeout: 60000,
+
+    headers: {
+        Accept: "application/json",
+    },
 });
 
+
+// =========================================================
+// HEALTH CHECK
+// =========================================================
+
 /**
- * Health check endpoint for CleanTrack AI backend.
+ * Check whether the CleanTrack AI backend is online.
+ *
+ * Backend endpoint:
+ * GET /
+ *
+ * @returns {Promise<Object>}
  */
+
 export async function checkBackendHealth() {
+
     try {
+
         const response = await apiClient.get("/");
+
         return response.data;
+
     } catch (error) {
+
         console.warn(
             "Backend API health check failed:",
             error?.message || error
@@ -32,83 +62,305 @@ export async function checkBackendHealth() {
 
         return {
             status: "offline",
-            error: error?.message || "Backend unavailable",
+
+            error:
+                error?.message ||
+                "Backend unavailable.",
         };
     }
 }
 
+
+// =========================================================
+// BASE64 → FILE / BLOB
+// =========================================================
+
 /**
- * Send waste image to the deployed AI model.
+ * Convert a Base64 Data URL into a Blob.
+ *
+ * Example:
+ *
+ * data:image/jpeg;base64,/9j/4AAQ...
+ *
+ * @param {string} imageBase64
+ * @returns {Promise<Blob>}
+ */
+
+async function base64ToBlob(imageBase64) {
+
+    if (!imageBase64) {
+
+        throw new Error(
+            "Image data is required."
+        );
+    }
+
+    try {
+
+        const response =
+            await fetch(imageBase64);
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Unable to process image data."
+            );
+        }
+
+        return await response.blob();
+
+    } catch (error) {
+
+        throw new Error(
+            "Invalid image data."
+        );
+    }
+}
+
+
+// =========================================================
+// CREATE FORM DATA
+// =========================================================
+
+/**
+ * Create multipart/form-data for the FastAPI backend.
+ *
+ * FastAPI expects:
+ *
+ * file: UploadFile
+ *
+ * @param {string} imageBase64
+ * @param {string} filename
+ * @returns {Promise<FormData>}
+ */
+
+async function createImageFormData(
+    imageBase64,
+    filename = "waste-report.jpg"
+) {
+
+    const blob =
+        await base64ToBlob(
+            imageBase64
+        );
+
+    const formData =
+        new FormData();
+
+    formData.append(
+        "file",
+        blob,
+        filename
+    );
+
+    return formData;
+}
+
+
+// =========================================================
+// VERIFY WASTE REPORT
+// =========================================================
+
+/**
+ * Send a waste image to the deployed
+ * CleanTrack AI model.
  *
  * Backend endpoint:
+ *
  * POST /detect
+ *
+ * FastAPI expects:
+ *
+ * file: UploadFile
  *
  * @param {string} imageBase64
  * @returns {Promise<Object>}
  */
-export async function verifyWasteReport(imageBase64) {
+
+export async function verifyWasteReport(
+    imageBase64
+) {
+
     try {
+
         if (!imageBase64) {
-            throw new Error("Image data is required.");
+
+            throw new Error(
+                "Image data is required."
+            );
         }
 
-        const response = await apiClient.post("/detect", {
-            image: imageBase64,
-        });
+        // ---------------------------------------------
+        // Convert Base64 → Blob → FormData
+        // ---------------------------------------------
+
+        const formData =
+            await createImageFormData(
+                imageBase64,
+                "waste-report.jpg"
+            );
+
+
+        // ---------------------------------------------
+        // Send image to Render backend
+        // ---------------------------------------------
+
+        const response =
+            await apiClient.post(
+                "/detect",
+                formData,
+
+                {
+                    headers: {
+                        "Content-Type":
+                            "multipart/form-data",
+                    },
+
+                    timeout: 60000,
+                }
+            );
+
+
+        // ---------------------------------------------
+        // Return AI result
+        // ---------------------------------------------
 
         return response.data;
+
     } catch (error) {
+
         console.error(
             "CleanTrack AI verification failed:",
-            error?.response?.data || error?.message || error
+            error?.response?.data ||
+            error?.message ||
+            error
         );
 
-        // Do NOT silently mark an unverified report as verified.
+
+        // ---------------------------------------------
+        // IMPORTANT:
+        // Never mark failed AI verification as verified.
+        // ---------------------------------------------
+
         return {
+
             status: "error",
+
             verified: false,
+
             waste_detected: false,
+
             category: "Unknown",
+
             confidence: 0,
+
             clean_points: 0,
+
             fallback: false,
+
             error:
                 error?.response?.data?.detail ||
+                error?.response?.data?.error ||
                 error?.message ||
                 "AI verification failed.",
         };
     }
 }
 
+
+// =========================================================
+// ANALYZE WASTE
+// =========================================================
+
 /**
- * Analyze waste using the backend /analyze endpoint.
+ * Analyze a waste image using the backend.
+ *
+ * Backend endpoint:
+ *
+ * POST /analyze
+ *
+ * FastAPI expects:
+ *
+ * file: UploadFile
  *
  * @param {string} imageBase64
  * @returns {Promise<Object>}
  */
-export async function analyzeWaste(imageBase64) {
+
+export async function analyzeWaste(
+    imageBase64
+) {
+
     try {
+
         if (!imageBase64) {
-            throw new Error("Image data is required.");
+
+            throw new Error(
+                "Image data is required."
+            );
         }
 
-        const response = await apiClient.post("/analyze", {
-            image: imageBase64,
-        });
+
+        // ---------------------------------------------
+        // Convert Base64 → Blob → FormData
+        // ---------------------------------------------
+
+        const formData =
+            await createImageFormData(
+                imageBase64,
+                "waste-analysis.jpg"
+            );
+
+
+        // ---------------------------------------------
+        // Send image to backend
+        // ---------------------------------------------
+
+        const response =
+            await apiClient.post(
+                "/analyze",
+                formData,
+
+                {
+                    headers: {
+                        "Content-Type":
+                            "multipart/form-data",
+                    },
+
+                    timeout: 60000,
+                }
+            );
+
 
         return response.data;
+
     } catch (error) {
+
         console.error(
             "CleanTrack AI analysis failed:",
-            error?.response?.data || error?.message || error
+            error?.response?.data ||
+            error?.message ||
+            error
         );
 
+
         throw new Error(
+
             error?.response?.data?.detail ||
+
+            error?.response?.data?.error ||
+
             error?.message ||
+
             "AI analysis failed."
+
         );
     }
 }
+
+
+// =========================================================
+// DEFAULT AXIOS CLIENT
+// =========================================================
 
 export default apiClient;
