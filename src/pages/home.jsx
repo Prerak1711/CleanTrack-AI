@@ -172,12 +172,15 @@ function Home({
                                 <span style={{ fontSize: "12px", fontWeight: "700", color: "#166534", background: "#dcfce7", border: "1px solid #bbf7d0", padding: "5px 12px", borderRadius: "20px" }}>
                                     👤 {currentUser.name}
                                 </span>
-                                <a
-                                    href="/login"
-                                    style={{ padding: "6px 14px", borderRadius: "20px", background: "#e0f2fe", border: "1px solid #bae6fd", color: "#0369a1", fontSize: "12px", fontWeight: "700", textDecoration: "none", cursor: "pointer" }}
+                                <button
+                                    onClick={() => {
+                                        logout();
+                                        window.location.href = "/login";
+                                    }}
+                                    style={{ padding: "6px 14px", borderRadius: "20px", background: "#e0f2fe", border: "1px solid #bae6fd", color: "#0369a1", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
                                 >
                                     Switch Role
-                                </a>
+                                </button>
                                 <button
                                     onClick={logout}
                                     style={{ padding: "6px 14px", borderRadius: "20px", background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#334155", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
