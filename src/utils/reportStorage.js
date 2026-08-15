@@ -1,6 +1,17 @@
 const STORAGE_KEY = "cleantrack_reports";
 
 /**
+ * Notify application components in real time when report storage changes
+ */
+function notifyStorageChange() {
+    try {
+        window.dispatchEvent(new Event("cleantrack_reports_updated"));
+    } catch (err) {
+        console.warn("Storage change dispatch warning:", err);
+    }
+}
+
+/**
  * Generate a unique report ID
  * Example: CT-2026-A8F3B9
  */
@@ -104,11 +115,18 @@ export function saveReport(data) {
         location: {
             latitude: Number(data.location.latitude),
             longitude: Number(data.location.longitude),
+            accuracy: typeof data.location.accuracy === "number"
+                ? data.location.accuracy
+                : (data.location.accuracy || null),
         },
 
         category: data.category || "Unknown",
-        confidence: typeof data.confidence === "number" ? data.confidence : 0,
-        objectCount: typeof data.objectCount === "number" ? data.objectCount : 0,
+        confidence: typeof data.confidence === "number"
+            ? data.confidence
+            : (typeof data.aiResult?.confidence === "number" ? data.aiResult.confidence : 0),
+        objectCount: typeof data.objectCount === "number"
+            ? data.objectCount
+            : (typeof data.detectionCount === "number" ? data.detectionCount : 0),
         detections: Array.isArray(data.detections) ? data.detections : [],
 
         severity: data.severity || "Low",
@@ -118,7 +136,7 @@ export function saveReport(data) {
 
         // USER IDENTITY & MUNICIPAL WORKFLOW STATUS
         userId: data.userId || data.reporterId || "citizen-001",
-        reporterName: data.reporterName || "Prerak (Citizen)",
+        reporterName: data.reporterName || data.userName || "Citizen User",
         verificationStatus: data.verificationStatus || "pending",
         status: "reported",
 
@@ -136,13 +154,27 @@ export function saveReport(data) {
             JSON.stringify(updatedReports)
         );
     } catch (error) {
-        console.error("Failed to save report:", error);
+        console.error("Failed to save report to localStorage:", error);
         if (error.name === "QuotaExceededError" || error.code === 22) {
-            throw new Error("Local storage memory limit exceeded. Please clear some storage space.");
+            try {
+                // Prune old heavy base64 images from older verified reports to free storage quota
+                const prunedReports = updatedReports.map((rep, idx) => {
+                    if (idx > 5 && (rep.verificationStatus === "verified" || rep.status === "verified")) {
+                        return { ...rep, image: null };
+                    }
+                    return rep;
+                });
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(prunedReports));
+            } catch (pruneErr) {
+                console.error("Pruned save error:", pruneErr);
+                throw new Error("Local storage memory limit exceeded. Please clear browser storage.");
+            }
+        } else {
+            throw new Error("Could not save waste report.");
         }
-        throw new Error("Could not save waste report.");
     }
 
+    notifyStorageChange();
     return newReport;
 }
 
@@ -180,6 +212,7 @@ export function updateReport(reportId, updates) {
         throw new Error("Could not update report.");
     }
 
+    notifyStorageChange();
     return updatedReport;
 }
 
@@ -240,6 +273,7 @@ export function deleteReport(reportId) {
         throw new Error("Could not delete report.");
     }
 
+    notifyStorageChange();
     return true;
 }
 
@@ -253,4 +287,5 @@ export function clearAllReports() {
     } catch (error) {
         console.error("Failed to clear reports:", error);
     }
+    notifyStorageChange();
 }

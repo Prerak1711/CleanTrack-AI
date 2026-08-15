@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 
 import { saveReport } from "../utils/reportStorage";
+import { useAuth } from "../context/AuthContext";
 
 function ReportWaste({ onBack = () => {} }) {
+    const { currentUser } = useAuth();
 
     // =====================================================
     // CAMERA
@@ -663,7 +665,6 @@ function ReportWaste({ onBack = () => {} }) {
 
                     // AI CATEGORY
                     category:
-
                         category,
 
                     // AI SEVERITY
@@ -682,6 +683,13 @@ function ReportWaste({ onBack = () => {} }) {
                         aiResult.severityReason ||
                         "Waste detected by CleanTrack AI.",
 
+                    // USER INFO
+                    userId:
+                        currentUser?.id || currentUser?.email || "citizen-001",
+
+                    reporterName:
+                        currentUser?.name || currentUser?.email || "Citizen User",
+
                     // VERIFICATION
                     verificationStatus:
                         aiResult.verificationStatus ||
@@ -694,6 +702,9 @@ function ReportWaste({ onBack = () => {} }) {
                         10,
 
                     // AI INFORMATION
+                    objectCount:
+                        aiResult.objectCount,
+
                     detectionCount:
                         aiResult.objectCount,
 

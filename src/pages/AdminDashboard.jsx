@@ -43,6 +43,9 @@ function AdminDashboard({ onBack }) {
     // --------------------------------------------------
     // LIVE PERIODIC SYNC (3 seconds)
     // --------------------------------------------------
+    // --------------------------------------------------
+    // LIVE PERIODIC & EVENT SYNC (3 seconds + Storage events)
+    // --------------------------------------------------
     useEffect(() => {
         const syncData = () => {
             setReports(getAllReports());
@@ -50,8 +53,15 @@ function AdminDashboard({ onBack }) {
         };
 
         syncData();
+        window.addEventListener("storage", syncData);
+        window.addEventListener("cleantrack_reports_updated", syncData);
         const intervalId = setInterval(syncData, 3000);
-        return () => clearInterval(intervalId);
+
+        return () => {
+            window.removeEventListener("storage", syncData);
+            window.removeEventListener("cleantrack_reports_updated", syncData);
+            clearInterval(intervalId);
+        };
     }, []);
 
     // Pending reports
@@ -399,28 +409,71 @@ function AdminDashboard({ onBack }) {
                                             <span className="ver-id">{report.id}</span>
                                         </div>
 
+                                        {/* WASTE PHOTO DISPLAY */}
+                                        <div className="ver-card-photo">
+                                            {report.image ? (
+                                                <img src={report.image} alt={`Waste report ${report.id}`} />
+                                            ) : (
+                                                <div className="no-photo-fallback">
+                                                    <AlertTriangle size={18} />
+                                                    <span>Photo unavailable</span>
+                                                </div>
+                                            )}
+                                        </div>
+
                                         <div className="ver-card-body">
                                             <h4>{report.category || "Waste Report"}</h4>
-                                            <p className="ver-sub">Severity: <strong>{report.severity}</strong> • Objects: {report.objectCount ?? 0}</p>
+                                            <p className="ver-sub">
+                                                Severity: <strong className={`severity-tag ${report.severity?.toLowerCase()}`}>{report.severity || "Low"}</strong> • Objects: <strong>{report.objectCount ?? 0}</strong> • AI Confidence: <strong>{Math.round((report.confidence || 0) * 100)}%</strong>
+                                            </p>
 
                                             <div className="ver-details-row">
-                                                <span>Location:</span>
-                                                <strong>{report.location?.latitude?.toFixed(4)}, {report.location?.longitude?.toFixed(4)}</strong>
+                                                <span>Reporter:</span>
+                                                <strong>{report.reporterName || report.userId || "Citizen User"}</strong>
                                             </div>
+
+                                            <div className="ver-details-row">
+                                                <span>📍 Location:</span>
+                                                {typeof report.location?.latitude === "number" && typeof report.location?.longitude === "number" ? (
+                                                    <strong>
+                                                        {report.location.latitude.toFixed(5)}, {report.location.longitude.toFixed(5)}
+                                                        {typeof report.location.accuracy === "number" ? ` (±${Math.round(report.location.accuracy)}m)` : ""}
+                                                    </strong>
+                                                ) : (
+                                                    <strong style={{ color: "#dc2626" }}>Location not available</strong>
+                                                )}
+                                            </div>
+
                                             <div className="ver-details-row">
                                                 <span>Reported At:</span>
                                                 <strong>{new Date(report.createdAt).toLocaleString()}</strong>
                                             </div>
 
-                                            {!isVerified && (
-                                                <button
-                                                    className="verify-action-btn"
-                                                    onClick={() => handleVerifyReport(report.id)}
-                                                >
-                                                    <FileCheck size={16} />
-                                                    Officially Verify Report
-                                                </button>
-                                            )}
+                                            <div className="ver-actions-group">
+                                                {typeof report.location?.latitude === "number" && (
+                                                    <button
+                                                        type="button"
+                                                        className="map-focus-btn"
+                                                        onClick={() => {
+                                                            setSelectedReport(report);
+                                                            window.scrollTo({ top: 400, behavior: "smooth" });
+                                                        }}
+                                                    >
+                                                        <MapPin size={14} />
+                                                        View on Map
+                                                    </button>
+                                                )}
+
+                                                {!isVerified && (
+                                                    <button
+                                                        className="verify-action-btn"
+                                                        onClick={() => handleVerifyReport(report.id)}
+                                                    >
+                                                        <FileCheck size={16} />
+                                                        Officially Verify Report
+                                                    </button>
+                                                )}
+                                            </div>
 
                                             {isVerified && (
                                                 <div className="verified-stamp">
