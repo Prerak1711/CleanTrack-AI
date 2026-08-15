@@ -627,32 +627,7 @@ Driver Pickup Notification
 
 ---
 
-## 🎯 24. SIH Presentation Demo Flow
 
-Follow this step-by-step presentation script during Hackathon judging:
-
-1. **Citizen Portal (`/login` $\rightarrow$ Citizen)**:
-   - Login via **Firebase Authentication** or use demo account (`citizen@cleantrack.demo`).
-   - Click **Report Waste** $\rightarrow$ Capture/upload a waste photo.
-   - Show browser **GPS Location Capture** (`latitude`, `longitude`, `accuracy`).
-   - Show instant **YOLO AI Detection** output (Category, Confidence, Object Count, Automated Severity).
-   - Submit report and highlight generated Report ID (`CT-2026-XXXXXX`).
-   - Check CleanPoints balance $\rightarrow$ Note that points remain **0** (Pending Verification).
-2. **Municipal Verification (`/login` $\rightarrow$ Municipal)**:
-   - Switch role to Municipal Staff (`municipal@cleantrack.demo`).
-   - Open report queue $\rightarrow$ Inspect submitted waste report.
-   - Click **Officially Verify Report**.
-3. **Driver Dispatch & Route (`/login` $\rightarrow$ Driver)**:
-   - Switch role to Driver (`driver@cleantrack.demo`).
-   - View assigned waste markers on the **Leaflet map**.
-   - Inspect **OSRM Shortest Route** and mark report **Collected**.
-4. **Reward & Leaderboard Verification (`/login` $\rightarrow$ Citizen)**:
-   - Return to Citizen Dashboard.
-   - Show updated **CleanPoints balance (+10 pts)** and Point History Log.
-   - View **Public Community Leaderboard**.
-   - Open **Multilingual Chatbot** $\rightarrow$ Select Hindi/Gujarati/Tamil $\rightarrow$ Ask *"How many points do I have?"* to verify real data response.
-
----
 
 ## 📸 25. Screenshots
 
