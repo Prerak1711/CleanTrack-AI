@@ -392,7 +392,7 @@ function Home({
                    ========================================================================== */}
                 <section className="cleanpoints-rewards-section" style={{ padding: "40px 20px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
                     <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "20px", marginBottom: "30px" }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px", marginBottom: "30px" }}>
 
                             {/* TOTAL CLEANPOINTS CARD */}
                             <div style={{ background: "linear-gradient(135deg, #15803d 0%, #16a34a 100%)", color: "#ffffff", padding: "24px", borderRadius: "20px", boxShadow: "0 10px 25px rgba(22, 163, 74, 0.25)" }}>

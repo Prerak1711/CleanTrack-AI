@@ -757,7 +757,7 @@ function ReportWaste({ onBack = () => {} }) {
                         borderRadius:
                             "24px",
                         padding:
-                            "48px",
+                            "clamp(20px, 5vw, 48px)",
                         textAlign:
                             "center",
                         boxShadow:
@@ -1184,7 +1184,7 @@ function ReportWaste({ onBack = () => {} }) {
                     margin:
                         "0 auto",
                     padding:
-                        "50px 20px 80px",
+                        "clamp(20px, 4vw, 50px) 16px 80px",
                 }}
             >
 

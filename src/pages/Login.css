@@ -278,4 +278,43 @@
     background: #e2e8f0;
     padding: 3px 8px;
     border-radius: 6px;
+    word-break: break-all;
 }
+
+/* RESPONSIVE */
+@media (max-width: 480px) {
+    .login-page-wrapper {
+        padding: 20px 12px;
+    }
+
+    .login-card {
+        padding: 20px 16px;
+        border-radius: 18px;
+    }
+
+    .login-brand-header h1 {
+        font-size: 26px;
+    }
+
+    .demo-role-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .demo-credentials-info {
+        width: 100%;
+    }
+
+    .demo-credentials-info code {
+        display: block;
+        width: 100%;
+        text-align: center;
+    }
+
+    .login-submit-btn {
+        min-height: 44px;
+    }
+}
+
