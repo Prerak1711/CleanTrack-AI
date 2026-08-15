@@ -1,5 +1,5 @@
 from pathlib import Path
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import FastAPI, File, UploadFile, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional, List, Any
@@ -95,10 +95,17 @@ app.add_middleware(
         "http://localhost",
         "https://localhost",
     ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.options("/{full_path:path}")
+async def options_preflight_handler(full_path: str):
+    """Explicit catch-all handler for CORS OPTIONS preflight requests."""
+    return Response(status_code=200)
 
 
 # =========================================================
