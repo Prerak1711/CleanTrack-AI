@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from typing import Optional, List, Any
 from PIL import Image
 from ultralytics import YOLO
+import asyncio
 import io
 import sys
 import sqlite3
@@ -12,6 +13,7 @@ import json
 import datetime
 import random
 import string
+import time as _detect_time
 
 
 # =========================================================
@@ -406,12 +408,23 @@ def calculate_severity(
 
 
 # =========================================================
+# YOLO INPUT SIZE LIMIT
+# 640px matches YOLO training resolution and dramatically cuts CPU inference time.
+# Full-resolution camera photos (1080p/4K) would otherwise take 30-60s on CPU.
+# =========================================================
+_YOLO_MAX_SIZE = 640
+
+
+# =========================================================
 # ANALYZE IMAGE
 # =========================================================
 
 async def analyze_image(
     file: UploadFile
 ):
+
+    _t0 = _detect_time.time()
+    print(f"DETECT STEP 1: Request received  filename={file.filename}  content_type={file.content_type}")
 
     # -----------------------------------------------------
     # READ FILE
@@ -425,6 +438,8 @@ async def analyze_image(
             "success": False,
             "error": "No image was received."
         }
+
+    print(f"DETECT STEP 2: Image decoded  size={len(image_bytes):,} bytes  elapsed={_detect_time.time()-_t0:.2f}s")
 
     # -----------------------------------------------------
     # OPEN IMAGE
@@ -444,34 +459,55 @@ async def analyze_image(
         }
 
     # -----------------------------------------------------
-    # IMAGE DIMENSIONS
+    # IMAGE DIMENSIONS (original, before resize)
     # -----------------------------------------------------
+
+    orig_width, orig_height = image.size
+    print(f"DETECT STEP 3: Image dimensions  {orig_width}x{orig_height}  elapsed={_detect_time.time()-_t0:.2f}s")
+
+    # -----------------------------------------------------
+    # RESIZE TO YOLO INPUT SIZE
+    # Large images (phone camera) dramatically slow CPU inference.
+    # YOLO was trained at 640px — resizing here is lossless for accuracy.
+    # -----------------------------------------------------
+
+    if orig_width > _YOLO_MAX_SIZE or orig_height > _YOLO_MAX_SIZE:
+        scale = _YOLO_MAX_SIZE / max(orig_width, orig_height)
+        new_w = int(orig_width * scale)
+        new_h = int(orig_height * scale)
+        image = image.resize((new_w, new_h), Image.LANCZOS)
+        print(f"  Resized to {new_w}x{new_h} for inference")
 
     image_width, image_height = image.size
 
     # -----------------------------------------------------
     # YOLO DETECTION
+    # Run model.predict() in a thread pool so it does NOT
+    # block the uvicorn async event loop, which would starve
+    # keep-alive responses and trigger Render's 30s proxy timeout.
     # -----------------------------------------------------
 
-    try:
+    print(f"DETECT STEP 4: YOLO inference started  input={image_width}x{image_height}  elapsed={_detect_time.time()-_t0:.2f}s")
+    _t_infer = _detect_time.time()
 
-        results = model.predict(
+    def _run_inference():
+        return model.predict(
             source=image,
             conf=0.15,
-
-            # IMPORTANT:
-            # Render does not have CUDA.
             device="cpu",
-
-            verbose=False
+            verbose=False,
         )
 
+    try:
+        loop = asyncio.get_event_loop()
+        results = await loop.run_in_executor(None, _run_inference)
     except Exception as e:
-
         return {
             "success": False,
             "error": f"AI detection failed: {str(e)}"
         }
+
+    print(f"DETECT STEP 5: YOLO inference completed  elapsed={_detect_time.time()-_t_infer:.2f}s  total={_detect_time.time()-_t0:.2f}s")
 
     result = results[0]
 
@@ -602,6 +638,8 @@ async def analyze_image(
     # FINAL RESPONSE
     # =====================================================
 
+    print(f"DETECT STEP 6: Response generated  objects={len(detections)}  category={category}  total_elapsed={_detect_time.time()-_t0:.2f}s")
+
     return {
 
         "success": True,
@@ -698,8 +736,12 @@ async def analyze_waste(
 
 import os
 import base64
+import io
+import socket
 import urllib.request
 import urllib.error
+import urllib.parse
+import time as _time_module
 from fastapi import Request
 
 SUPABASE_URL = (os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL") or "https://jpbfovficuwdrwyuhmrj.supabase.co").strip().rstrip("/")
@@ -713,6 +755,10 @@ MUNICIPAL_ADMIN_EMAILS = {
     "admin@cleantrack.ai",
     "municipal@cleantrack.ai",
 }
+
+
+# HTTP timeout (seconds) used for all external network calls in this backend
+_HTTP_TIMEOUT = 15
 
 
 def verify_firebase_auth_token(request: Request):
@@ -731,7 +777,7 @@ def verify_firebase_auth_token(request: Request):
         req = urllib.request.Request(url, data=payload, method="POST")
         req.add_header("Content-Type", "application/json")
 
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             users = data.get("users", [])
             if users:
@@ -757,18 +803,47 @@ def verify_firebase_auth_token(request: Request):
     return None
 
 
+def _compress_image_bytes(raw_bytes: bytes, max_width: int = 1280, quality: int = 75) -> (bytes, str):
+    """
+    Resize the image to at most max_width pixels wide and re-encode as JPEG at the given quality.
+    Returns (compressed_bytes, "image/jpeg").
+    Falls back to the original bytes if Pillow is unavailable or fails.
+    """
+    try:
+        from PIL import Image as PILImage
+        img = PILImage.open(io.BytesIO(raw_bytes))
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        w, h = img.size
+        if w > max_width:
+            new_h = int(h * max_width / w)
+            img = img.resize((max_width, new_h), PILImage.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        compressed = buf.getvalue()
+        print(f"  Image compressed: {len(raw_bytes):,} bytes → {len(compressed):,} bytes ({100*len(compressed)//len(raw_bytes)}%)")
+        return compressed, "image/jpeg"
+    except Exception as compress_err:
+        print(f"  Image compression skipped ({compress_err}), using original.")
+        return raw_bytes, "image/jpeg"
+
+
 def upload_image_to_supabase_server(report_id: str, base64_image: str, filename: str = "waste_photo.jpg"):
     """Upload waste photo to private Supabase Storage bucket 'waste-images' server-side."""
     if not base64_image or not base64_image.startswith("data:"):
         return None
     try:
         header, encoded = base64_image.split(",", 1)
-        mime = header.split(";")[0].split(":")[1] if ":" in header else "image/jpeg"
-        binary_data = base64.b64decode(encoded)
+        raw_binary = base64.b64decode(encoded)
+        print(f"  Raw decoded image size: {len(raw_binary):,} bytes")
+
+        # Compress before upload to reduce upload time significantly
+        binary_data, mime = _compress_image_bytes(raw_binary)
 
         safe_filename = "".join(c for c in filename if c.isalnum() or c in "._-")
-        import time
-        file_path = f"reports/{report_id}/{int(time.time()*1000)}_{safe_filename}"
+        if not safe_filename.lower().endswith(".jpg") and not safe_filename.lower().endswith(".jpeg"):
+            safe_filename = safe_filename.rsplit(".", 1)[0] + ".jpg"
+        file_path = f"reports/{report_id}/{int(_time_module.time()*1000)}_{safe_filename}"
 
         upload_url = f"{SUPABASE_URL}/storage/v1/object/waste-images/{file_path}"
         req = urllib.request.Request(upload_url, data=binary_data, method="POST")
@@ -776,20 +851,24 @@ def upload_image_to_supabase_server(report_id: str, base64_image: str, filename:
         req.add_header("apikey", SUPABASE_KEY)
         req.add_header("Content-Type", mime)
 
-        with urllib.request.urlopen(req) as resp:
-            # Create 1-year signed URL for private bucket
-            signed_url_ep = f"{SUPABASE_URL}/storage/v1/object/sign/waste-images/{file_path}"
-            sign_body = json.dumps({"expiresIn": 60 * 60 * 24 * 365}).encode("utf-8")
-            sign_req = urllib.request.Request(signed_url_ep, data=sign_body, method="POST")
-            sign_req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
-            sign_req.add_header("apikey", SUPABASE_KEY)
-            sign_req.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            _upload_status = resp.status
 
-            with urllib.request.urlopen(sign_req) as sign_resp:
-                res_data = json.loads(sign_resp.read().decode("utf-8"))
-                signed_path = res_data.get("signedURL")
-                if signed_path:
-                    return f"{SUPABASE_URL}/storage/v1{signed_path}" if not signed_path.startswith("http") else signed_path
+        print(f"  Supabase Storage upload HTTP status: {_upload_status}")
+
+        # Create 1-year signed URL for private bucket
+        signed_url_ep = f"{SUPABASE_URL}/storage/v1/object/sign/waste-images/{file_path}"
+        sign_body = json.dumps({"expiresIn": 60 * 60 * 24 * 365}).encode("utf-8")
+        sign_req = urllib.request.Request(signed_url_ep, data=sign_body, method="POST")
+        sign_req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        sign_req.add_header("apikey", SUPABASE_KEY)
+        sign_req.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(sign_req, timeout=_HTTP_TIMEOUT) as sign_resp:
+            res_data = json.loads(sign_resp.read().decode("utf-8"))
+            signed_path = res_data.get("signedURL")
+            if signed_path:
+                return f"{SUPABASE_URL}/storage/v1{signed_path}" if not signed_path.startswith("http") else signed_path
 
         return f"{SUPABASE_URL}/storage/v1/object/public/waste-images/{file_path}"
     except Exception as e:
@@ -895,7 +974,7 @@ def save_report_to_supabase_server(report_data: dict):
         req.add_header("Content-Type", "application/json")
         req.add_header("Prefer", "resolution=merge-duplicates,return=representation")
 
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data[0] if data else report_data
     except Exception as e:
@@ -1092,7 +1171,10 @@ def get_report_by_id(report_id: str):
 @app.post("/reports")
 def create_report(report: ReportCreateSchema, request: Request):
     """Save a new report with server-side Firebase authentication, validation, and Supabase storage upload."""
+    _t0 = _time_module.time()
+    print(f"REPORT STEP 1: Firebase verification started")
     auth_user = verify_firebase_auth_token(request)
+    print(f"REPORT STEP 1 done: {_time_module.time()-_t0:.2f}s  auth_user={bool(auth_user)}")
 
     # User Identity Enforcement
     user_id = auth_user["uid"] if auth_user else report.userId
@@ -1116,13 +1198,24 @@ def create_report(report: ReportCreateSchema, request: Request):
     secure_points_awarded = False
 
     # Server-side upload waste photo to Supabase Storage 'waste-images' bucket
-    final_image_url = report.image
-    if report.image and report.image.startswith("data:"):
+    _t_img = _time_module.time()
+    image_is_base64 = report.image and report.image.startswith("data:")
+    print(f"REPORT STEP 2: Image decoding started  base64={image_is_base64}  approx_len={len(report.image or '')//1024}KB")
+    final_image_url = report.image if not image_is_base64 else None  # do not persist raw base64
+
+    if image_is_base64:
+        print(f"REPORT STEP 3: Supabase Storage upload started")
+        _t_upload = _time_module.time()
         uploaded_url = upload_image_to_supabase_server(report_id, report.image, report.imageName or "waste_photo.jpg")
+        print(f"REPORT STEP 4: Storage upload completed  elapsed={_time_module.time()-_t_upload:.2f}s  url_ok={bool(uploaded_url)}")
         if uploaded_url:
             final_image_url = uploaded_url
+    else:
+        print(f"REPORT STEP 3: No base64 image, skipping Storage upload")
 
     # Server-side insert row into Supabase PostgreSQL
+    print(f"REPORT STEP 5: Supabase database insert started")
+    _t_db = _time_module.time()
     supabase_payload = {
         "id": report_id,
         "created_at": created_at,
@@ -1134,7 +1227,7 @@ def create_report(report: ReportCreateSchema, request: Request):
         "category": report.category or "Unknown",
         "confidence": float(report.confidence or 0),
         "object_count": int(report.objectCount or 0),
-        "detections": json.dumps(report.detections or []),
+        "detections": report.detections or [],  # JSONB column: send native list, NOT json.dumps string
         "severity": report.severity or "Low",
         "severity_reason": report.severityReason or "",
         "description": report.description or "",
@@ -1147,8 +1240,9 @@ def create_report(report: ReportCreateSchema, request: Request):
         "points_awarded": secure_points_awarded,
     }
     save_report_to_supabase_server(supabase_payload)
+    print(f"REPORT STEP 6: Database insert completed  elapsed={_time_module.time()-_t_db:.2f}s")
 
-    # Local SQLite backup
+    # Local SQLite backup (store image URL only — never re-persist raw base64)
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("""
@@ -1161,7 +1255,7 @@ def create_report(report: ReportCreateSchema, request: Request):
     """, (
         report_id,
         created_at,
-        final_image_url,
+        final_image_url,       # URL only, not base64
         report.imageName,
         report.location.latitude,
         report.location.longitude,
@@ -1184,17 +1278,36 @@ def create_report(report: ReportCreateSchema, request: Request):
         report.assignedDriverId or None,
     ))
     conn.commit()
-
-    cursor.execute("""
-        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
-               category, confidence, objectCount, detections, severity, severityReason,
-               description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
-        FROM reports WHERE id = ?
-    """, (report_id,))
-    row = cursor.fetchone()
     conn.close()
-    return row_to_report(row)
+
+    print(f"REPORT STEP 7: Response preparation  total_elapsed={_time_module.time()-_t0:.2f}s")
+    return {
+        "id": report_id,
+        "createdAt": created_at,
+        "image": final_image_url,
+        "imageName": report.imageName or "waste_photo.jpg",
+        "location": {
+            "latitude": float(report.location.latitude),
+            "longitude": float(report.location.longitude),
+            "accuracy": float(report.location.accuracy) if report.location.accuracy is not None else None,
+        },
+        "category": report.category or "Unknown",
+        "confidence": float(report.confidence or 0),
+        "objectCount": int(report.objectCount or 0),
+        "detections": report.detections or [],
+        "severity": report.severity or "Low",
+        "severityReason": report.severityReason or "",
+        "description": report.description or "",
+        "userId": user_id,
+        "reporterName": reporter_name or "Citizen User",
+        "assignedDriverId": report.assignedDriverId or None,
+        "verificationStatus": secure_verification_status,
+        "status": secure_status,
+        "cleanPoints": secure_clean_points,
+        "pointsAwarded": secure_points_awarded,
+        "verifiedAt": None,
+        "collectedAt": None,
+    }
 
 
 @app.patch("/reports/{report_id}")
