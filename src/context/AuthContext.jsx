@@ -10,6 +10,7 @@ import {
     googleProvider,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
+    signInWithPopup,
     signInWithRedirect,
     getRedirectResult,
     onAuthStateChanged,
@@ -27,6 +28,21 @@ import {
 const AuthContext = createContext(null);
 
 /**
+ * Creates standardized CleanTrack Citizen session object from Firebase User.
+ */
+function createCitizenSession(firebaseUser, provider = "google") {
+    if (!firebaseUser) return null;
+    return {
+        id: firebaseUser.uid,
+        name: firebaseUser.displayName || firebaseUser.email,
+        email: firebaseUser.email,
+        role: "citizen",
+        provider: provider,
+        loginTime: new Date().toISOString(),
+    };
+}
+
+/**
  * Converts raw Firebase error objects/codes into friendly, user-facing error messages.
  */
 function formatFirebaseError(error) {
@@ -42,11 +58,11 @@ function formatFirebaseError(error) {
         case "auth/network-request-failed":
             return "Network connection error. Please check your internet connection and try again.";
         case "auth/operation-not-allowed":
-            return "Google sign-in is not enabled in your Firebase Console. Please enable Google as a Sign-in provider.";
-        case "auth/invalid-credential":
-            return "Invalid email or password. Please check your credentials and try again.";
+            return "Google Sign-In is not enabled in Firebase Console. Please enable Google under Authentication -> Sign-in method.";
         case "auth/account-exists-with-different-credential":
             return "An account already exists with the same email address using a different sign-in method.";
+        case "auth/invalid-credential":
+            return "Invalid email or password. Please check your credentials and try again.";
         case "auth/user-not-found":
             return "No account found with this email address.";
         case "auth/wrong-password":
@@ -101,14 +117,9 @@ export function AuthProvider({ children }) {
                 const activeUser = firebaseUser || redirectUser;
 
                 if (activeUser) {
-                    const citizenSession = {
-                        id: activeUser.uid,
-                        name: activeUser.displayName || activeUser.email,
-                        email: activeUser.email,
-                        role: "citizen",
-                        provider: "firebase",
-                        loginTime: new Date().toISOString(),
-                    };
+                    const providerId = activeUser.providerData?.[0]?.providerId;
+                    const provider = providerId === "google.com" ? "google" : "firebase";
+                    const citizenSession = createCitizenSession(activeUser, provider);
                     setCurrentUser(citizenSession);
                 } else {
                     const storedSession = getStoredSession();
@@ -165,15 +176,7 @@ export function AuthProvider({ children }) {
                 password
             );
             const firebaseUser = userCredential.user;
-
-            const citizenSession = {
-                id: firebaseUser.uid,
-                name: firebaseUser.displayName || firebaseUser.email,
-                email: firebaseUser.email,
-                role: "citizen",
-                provider: "firebase",
-                loginTime: new Date().toISOString(),
-            };
+            const citizenSession = createCitizenSession(firebaseUser, "firebase");
 
             setCurrentUser(citizenSession);
             return { success: true, user: citizenSession };
@@ -229,17 +232,10 @@ export function AuthProvider({ children }) {
                 });
             }
 
-            const citizenSession = {
-                id: firebaseUser.uid,
-                name:
-                    name.trim() ||
-                    firebaseUser.displayName ||
-                    firebaseUser.email,
-                email: firebaseUser.email,
-                role: "citizen",
-                provider: "firebase",
-                loginTime: new Date().toISOString(),
-            };
+            const citizenSession = createCitizenSession(firebaseUser, "firebase");
+            if (name && name.trim()) {
+                citizenSession.name = name.trim();
+            }
 
             setCurrentUser(citizenSession);
             return { success: true, user: citizenSession };
@@ -261,16 +257,46 @@ export function AuthProvider({ children }) {
     };
 
     /*
-     * Google Sign-In Function for Citizens (Redirect Flow)
+     * Google Sign-In Function for Citizens
+     * Supports brand new Google users and existing Google users.
+     * Uses Popup on Desktop and Redirect on Mobile / Popup-blocked environments.
      */
     const loginWithGoogle = async () => {
         setIsLoading(true);
         setAuthError(null);
+
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+            navigator.userAgent
+        );
+
         try {
-            await signInWithRedirect(auth, googleProvider);
-            return { success: true };
+            if (isMobile) {
+                await signInWithRedirect(auth, googleProvider);
+                return { success: true };
+            } else {
+                try {
+                    const result = await signInWithPopup(auth, googleProvider);
+                    if (result && result.user) {
+                        const firebaseUser = result.user;
+                        const citizenSession = createCitizenSession(firebaseUser, "google");
+                        setCurrentUser(citizenSession);
+                        setIsLoading(false);
+                        return { success: true, user: citizenSession };
+                    }
+                } catch (popupError) {
+                    if (
+                        popupError.code === "auth/popup-blocked" ||
+                        popupError.code === "auth/popup-closed-by-user"
+                    ) {
+                        console.warn("Popup blocked/closed, falling back to signInWithRedirect...");
+                        await signInWithRedirect(auth, googleProvider);
+                        return { success: true };
+                    }
+                    throw popupError;
+                }
+            }
         } catch (error) {
-            console.error("Firebase Auth Error (signInWithRedirect):", error);
+            console.error("Firebase Auth Error (loginWithGoogle):", error);
             if (error && error.code) {
                 console.error("Firebase Error Code:", error.code);
                 console.error("Firebase Error Message:", error.message);

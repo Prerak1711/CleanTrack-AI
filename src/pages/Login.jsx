@@ -124,12 +124,19 @@ function Login() {
         setErrorMessage(null);
         if (clearAuthError) clearAuthError();
         setIsSubmitting(true);
-        const result = await loginWithGoogle();
-        setIsSubmitting(false);
+        try {
+            const result = await loginWithGoogle();
+            setIsSubmitting(false);
 
-        if (result && !result.success) {
-            setErrorMessage(result.error);
-            return;
+            if (result && result.success && result.user) {
+                navigate("/citizen", { replace: true });
+            } else if (result && !result.success) {
+                setErrorMessage(result.error);
+            }
+        } catch (err) {
+            console.error("Google Sign In Handler Error:", err);
+            setIsSubmitting(false);
+            setErrorMessage("Google Sign-In failed. Please try again.");
         }
     };
 
