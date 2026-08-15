@@ -37,12 +37,16 @@ function formatFirebaseError(error) {
             return "This domain is not authorized for Google Sign-In. Please check your Firebase Console settings.";
         case "auth/popup-blocked":
             return "Google sign-in popup was blocked by your browser. Please allow popups for this site.";
+        case "auth/popup-closed-by-user":
+            return "Google sign-in popup was closed before completing authentication.";
         case "auth/network-request-failed":
             return "Network connection error. Please check your internet connection and try again.";
-        case "auth/account-exists-with-different-credential":
-            return "An account already exists with the same email address using a different sign-in method.";
+        case "auth/operation-not-allowed":
+            return "Google sign-in is not enabled in your Firebase Console. Please enable Google as a Sign-in provider.";
         case "auth/invalid-credential":
             return "Invalid email or password. Please check your credentials and try again.";
+        case "auth/account-exists-with-different-credential":
+            return "An account already exists with the same email address using a different sign-in method.";
         case "auth/user-not-found":
             return "No account found with this email address.";
         case "auth/wrong-password":
@@ -53,8 +57,6 @@ function formatFirebaseError(error) {
             return "Password should be at least 6 characters long.";
         case "auth/invalid-email":
             return "Please enter a valid email address.";
-        case "auth/popup-closed-by-user":
-            return "Google sign-in popup was closed before completing authentication.";
         case "auth/too-many-requests":
             return "Too many failed attempts. Please wait a moment and try again.";
         default:
@@ -69,61 +71,72 @@ export function AuthProvider({ children }) {
 
     /*
      * Listen to Firebase authentication state & redirect results for Citizens.
-     * Restores persistent session on page refresh and after redirect sign-in.
+     * Keeps isLoading = true until getRedirectResult and initial onAuthStateChanged settle,
+     * preventing race conditions and premature redirection.
      */
     useEffect(() => {
-        getRedirectResult(auth)
-            .then((result) => {
-                if (result && result.user) {
-                    const firebaseUser = result.user;
+        let isMounted = true;
+
+        async function initAuth() {
+            let redirectUser = null;
+            try {
+                const result = await getRedirectResult(auth);
+                if (result && result.user && isMounted) {
+                    redirectUser = result.user;
+                }
+            } catch (error) {
+                console.error("Firebase Auth Error (getRedirectResult):", error);
+                if (error && error.code) {
+                    console.error("Firebase Error Code:", error.code);
+                    console.error("Firebase Error Message:", error.message);
+                }
+                if (isMounted) {
+                    setAuthError(formatFirebaseError(error));
+                }
+            }
+
+            const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+                if (!isMounted) return;
+
+                const activeUser = firebaseUser || redirectUser;
+
+                if (activeUser) {
                     const citizenSession = {
-                        id: firebaseUser.uid,
-                        name: firebaseUser.displayName || firebaseUser.email,
-                        email: firebaseUser.email,
+                        id: activeUser.uid,
+                        name: activeUser.displayName || activeUser.email,
+                        email: activeUser.email,
                         role: "citizen",
                         provider: "firebase",
                         loginTime: new Date().toISOString(),
                     };
                     setCurrentUser(citizenSession);
+                } else {
+                    const storedSession = getStoredSession();
+                    if (
+                        storedSession &&
+                        (storedSession.role === "admin" ||
+                            storedSession.role === "municipal")
+                    ) {
+                        setCurrentUser(storedSession);
+                    } else {
+                        setCurrentUser(null);
+                    }
                 }
-            })
-            .catch((error) => {
-                console.error("Google Redirect Error:", error);
-                setAuthError(formatFirebaseError(error));
+                setIsLoading(false);
             });
 
-        const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-            if (firebaseUser) {
-                // Firebase-authenticated user -> treat strictly as Citizen
-                const citizenSession = {
-                    id: firebaseUser.uid,
-                    name: firebaseUser.displayName || firebaseUser.email,
-                    email: firebaseUser.email,
-                    role: "citizen",
-                    provider: "firebase",
-                    loginTime: new Date().toISOString(),
-                };
-                setCurrentUser(citizenSession);
-            } else {
-                // Check if an existing Admin or Municipal local session exists
-                const storedSession = getStoredSession();
-                if (
-                    storedSession &&
-                    (storedSession.role === "admin" ||
-                        storedSession.role === "municipal")
-                ) {
-                    setCurrentUser(storedSession);
-                } else {
-                    if (storedSession) {
-                        clearSession();
-                    }
-                    setCurrentUser(null);
-                }
-            }
-            setIsLoading(false);
+            return unsubscribe;
+        }
+
+        let unsubFn = null;
+        initAuth().then((unsub) => {
+            if (unsub) unsubFn = unsub;
         });
 
-        return () => unsubscribe();
+        return () => {
+            isMounted = false;
+            if (unsubFn) unsubFn();
+        };
     }, []);
 
     /*
@@ -165,7 +178,11 @@ export function AuthProvider({ children }) {
             setCurrentUser(citizenSession);
             return { success: true, user: citizenSession };
         } catch (error) {
-            console.error("Login Error:", error);
+            console.error("Firebase Auth Error (login):", error);
+            if (error && error.code) {
+                console.error("Firebase Error Code:", error.code);
+                console.error("Firebase Error Message:", error.message);
+            }
             const formattedError = formatFirebaseError(error);
             setAuthError(formattedError);
             return {
@@ -227,7 +244,11 @@ export function AuthProvider({ children }) {
             setCurrentUser(citizenSession);
             return { success: true, user: citizenSession };
         } catch (error) {
-            console.error("Registration Error:", error);
+            console.error("Firebase Auth Error (register):", error);
+            if (error && error.code) {
+                console.error("Firebase Error Code:", error.code);
+                console.error("Firebase Error Message:", error.message);
+            }
             const formattedError = formatFirebaseError(error);
             setAuthError(formattedError);
             return {
@@ -249,7 +270,11 @@ export function AuthProvider({ children }) {
             await signInWithRedirect(auth, googleProvider);
             return { success: true };
         } catch (error) {
-            console.error("Google Sign-In Error:", error);
+            console.error("Firebase Auth Error (signInWithRedirect):", error);
+            if (error && error.code) {
+                console.error("Firebase Error Code:", error.code);
+                console.error("Firebase Error Message:", error.message);
+            }
             setIsLoading(false);
             const formattedError = formatFirebaseError(error);
             setAuthError(formattedError);
