@@ -87,7 +87,6 @@ app.add_middleware(
         "capacitor://localhost",
         "http://localhost",
         "https://localhost",
-        "*",
     ],
     allow_credentials=True,
     allow_methods=["*"],
