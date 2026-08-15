@@ -10,7 +10,8 @@ import {
     googleProvider,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
-    signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
     onAuthStateChanged,
     signOut,
     updateProfile,
@@ -32,6 +33,14 @@ function formatFirebaseError(error) {
     if (!error) return "An error occurred during authentication.";
     const code = error.code || "";
     switch (code) {
+        case "auth/unauthorized-domain":
+            return "This domain is not authorized for Google Sign-In. Please check your Firebase Console settings.";
+        case "auth/popup-blocked":
+            return "Google sign-in popup was blocked by your browser. Please allow popups for this site.";
+        case "auth/network-request-failed":
+            return "Network connection error. Please check your internet connection and try again.";
+        case "auth/account-exists-with-different-credential":
+            return "An account already exists with the same email address using a different sign-in method.";
         case "auth/invalid-credential":
             return "Invalid email or password. Please check your credentials and try again.";
         case "auth/user-not-found":
@@ -46,10 +55,6 @@ function formatFirebaseError(error) {
             return "Please enter a valid email address.";
         case "auth/popup-closed-by-user":
             return "Google sign-in popup was closed before completing authentication.";
-        case "auth/popup-blocked":
-            return "Google sign-in popup was blocked by your browser. Please allow popups for this site.";
-        case "auth/network-request-failed":
-            return "Network connection error. Please check your internet connection and try again.";
         case "auth/too-many-requests":
             return "Too many failed attempts. Please wait a moment and try again.";
         default:
@@ -60,22 +65,39 @@ function formatFirebaseError(error) {
 export function AuthProvider({ children }) {
     const [currentUser, setCurrentUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [authError, setAuthError] = useState(null);
 
     /*
-     * Listen to Firebase authentication state for Citizens.
-     * Restores persistent session on page refresh.
+     * Listen to Firebase authentication state & redirect results for Citizens.
+     * Restores persistent session on page refresh and after redirect sign-in.
      */
     useEffect(() => {
+        getRedirectResult(auth)
+            .then((result) => {
+                if (result && result.user) {
+                    const firebaseUser = result.user;
+                    const citizenSession = {
+                        id: firebaseUser.uid,
+                        name: firebaseUser.displayName || firebaseUser.email,
+                        email: firebaseUser.email,
+                        role: "citizen",
+                        provider: "firebase",
+                        loginTime: new Date().toISOString(),
+                    };
+                    setCurrentUser(citizenSession);
+                }
+            })
+            .catch((error) => {
+                console.error("Google Redirect Error:", error);
+                setAuthError(formatFirebaseError(error));
+            });
+
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
             if (firebaseUser) {
                 // Firebase-authenticated user -> treat strictly as Citizen
                 const citizenSession = {
                     id: firebaseUser.uid,
-                    name:
-                        firebaseUser.displayName ||
-                        firebaseUser.email?.split("@")[0] ||
-                        firebaseUser.email ||
-                        "Citizen",
+                    name: firebaseUser.displayName || firebaseUser.email,
                     email: firebaseUser.email,
                     role: "citizen",
                     provider: "firebase",
@@ -110,6 +132,7 @@ export function AuthProvider({ children }) {
      */
     const login = async (email, password) => {
         setIsLoading(true);
+        setAuthError(null);
         try {
             // 1. Check if input matches Admin or Municipal credentials
             const demoUser = authenticateUser(email, password);
@@ -132,11 +155,7 @@ export function AuthProvider({ children }) {
 
             const citizenSession = {
                 id: firebaseUser.uid,
-                name:
-                    firebaseUser.displayName ||
-                    firebaseUser.email?.split("@")[0] ||
-                    firebaseUser.email ||
-                    "Citizen",
+                name: firebaseUser.displayName || firebaseUser.email,
                 email: firebaseUser.email,
                 role: "citizen",
                 provider: "firebase",
@@ -147,9 +166,11 @@ export function AuthProvider({ children }) {
             return { success: true, user: citizenSession };
         } catch (error) {
             console.error("Login Error:", error);
+            const formattedError = formatFirebaseError(error);
+            setAuthError(formattedError);
             return {
                 success: false,
-                error: formatFirebaseError(error),
+                error: formattedError,
             };
         } finally {
             setIsLoading(false);
@@ -176,6 +197,7 @@ export function AuthProvider({ children }) {
         }
 
         setIsLoading(true);
+        setAuthError(null);
         try {
             const userCredential = await createUserWithEmailAndPassword(
                 auth,
@@ -195,9 +217,7 @@ export function AuthProvider({ children }) {
                 name:
                     name.trim() ||
                     firebaseUser.displayName ||
-                    firebaseUser.email?.split("@")[0] ||
-                    firebaseUser.email ||
-                    "Citizen",
+                    firebaseUser.email,
                 email: firebaseUser.email,
                 role: "citizen",
                 provider: "firebase",
@@ -208,9 +228,11 @@ export function AuthProvider({ children }) {
             return { success: true, user: citizenSession };
         } catch (error) {
             console.error("Registration Error:", error);
+            const formattedError = formatFirebaseError(error);
+            setAuthError(formattedError);
             return {
                 success: false,
-                error: formatFirebaseError(error),
+                error: formattedError,
             };
         } finally {
             setIsLoading(false);
@@ -218,37 +240,23 @@ export function AuthProvider({ children }) {
     };
 
     /*
-     * Google Sign-In Function for Citizens
+     * Google Sign-In Function for Citizens (Redirect Flow)
      */
     const loginWithGoogle = async () => {
         setIsLoading(true);
+        setAuthError(null);
         try {
-            const result = await signInWithPopup(auth, googleProvider);
-            const firebaseUser = result.user;
-
-            const citizenSession = {
-                id: firebaseUser.uid,
-                name:
-                    firebaseUser.displayName ||
-                    firebaseUser.email?.split("@")[0] ||
-                    firebaseUser.email ||
-                    "Citizen",
-                email: firebaseUser.email,
-                role: "citizen",
-                provider: "firebase",
-                loginTime: new Date().toISOString(),
-            };
-
-            setCurrentUser(citizenSession);
-            return { success: true, user: citizenSession };
+            await signInWithRedirect(auth, googleProvider);
+            return { success: true };
         } catch (error) {
             console.error("Google Sign-In Error:", error);
+            setIsLoading(false);
+            const formattedError = formatFirebaseError(error);
+            setAuthError(formattedError);
             return {
                 success: false,
-                error: formatFirebaseError(error),
+                error: formattedError,
             };
-        } finally {
-            setIsLoading(false);
         }
     };
 
@@ -257,6 +265,7 @@ export function AuthProvider({ children }) {
      * Signs out Firebase for Citizens and clears local storage for Admin/Municipal.
      */
     const logout = async () => {
+        setAuthError(null);
         try {
             await signOut(auth);
         } catch (err) {
@@ -275,10 +284,14 @@ export function AuthProvider({ children }) {
         return currentUser.role === role;
     };
 
+    const clearAuthError = () => setAuthError(null);
+
     const value = {
         currentUser,
         isAuthenticated: Boolean(currentUser),
         isLoading,
+        authError,
+        clearAuthError,
         login,
         loginWithEmail: login,
         register,

@@ -27,6 +27,8 @@ function Login() {
         login,
         register,
         loginWithGoogle,
+        authError,
+        clearAuthError,
     } = useAuth();
 
     // Form mode: false = login, true = registration
@@ -44,15 +46,19 @@ function Login() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showStaffSection, setShowStaffSection] = useState(false);
 
+    const activeError = errorMessage || authError;
+
     const toggleMode = (mode) => {
         setIsRegistering(mode);
         setErrorMessage(null);
+        if (clearAuthError) clearAuthError();
     };
 
     // Handle Login Submit
     const handleLoginSubmit = async (e) => {
         e.preventDefault();
         setErrorMessage(null);
+        if (clearAuthError) clearAuthError();
 
         if (!email.trim() || !password) {
             setErrorMessage("Please enter both email and password.");
@@ -82,6 +88,7 @@ function Login() {
     const handleRegisterSubmit = async (e) => {
         e.preventDefault();
         setErrorMessage(null);
+        if (clearAuthError) clearAuthError();
 
         if (!name.trim()) {
             setErrorMessage("Please enter your name.");
@@ -115,16 +122,15 @@ function Login() {
     // Handle Google Sign In
     const handleGoogleSignIn = async () => {
         setErrorMessage(null);
+        if (clearAuthError) clearAuthError();
         setIsSubmitting(true);
         const result = await loginWithGoogle();
         setIsSubmitting(false);
 
-        if (!result.success) {
+        if (result && !result.success) {
             setErrorMessage(result.error);
             return;
         }
-
-        navigate("/citizen", { replace: true });
     };
 
     // Handle Staff & Demo Accounts (Admin / Municipal)
@@ -132,6 +138,7 @@ function Login() {
         setEmail(demoUser.email);
         setPassword(demoUser.password);
         setErrorMessage(null);
+        if (clearAuthError) clearAuthError();
 
         setIsSubmitting(true);
         const result = await login(demoUser.email, demoUser.password);
@@ -188,10 +195,10 @@ function Login() {
                         </p>
                     </div>
 
-                    {errorMessage && (
+                    {activeError && (
                         <div className="login-error-alert">
                             <ShieldAlert size={18} />
-                            <span>{errorMessage}</span>
+                            <span>{activeError}</span>
                         </div>
                     )}
 
