@@ -98,6 +98,106 @@ function Home({
     return (
         <div className="app">
 
+            {/* MOBILE DRAWER OVERLAY */}
+            {mobileMenu && (
+                <div
+                    className="mobile-drawer-overlay"
+                    onClick={() => setMobileMenu(false)}
+                />
+            )}
+
+            {/* MOBILE DRAWER NAVIGATION */}
+            <div className={`mobile-drawer ${mobileMenu ? "open" : ""}`}>
+                <div className="mobile-drawer-header">
+                    <div className="logo">
+                        <div className="logo-icon">
+                            <Recycle size={20} />
+                        </div>
+                        <div>
+                            <span className="logo-name">CleanTrack</span>
+                            <span className="logo-ai">AI</span>
+                        </div>
+                    </div>
+                    <button
+                        className="drawer-close-btn"
+                        onClick={() => setMobileMenu(false)}
+                        aria-label="Close menu"
+                    >
+                        <X size={22} />
+                    </button>
+                </div>
+
+                <div className="mobile-drawer-body">
+                    <div className="mobile-drawer-nav">
+                        <a
+                            href="#competition"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            🏆 Leaderboard
+                        </a>
+
+                        <a
+                            href="#features"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            ✨ Features
+                        </a>
+
+                        <a
+                            href="#how-it-works"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            ⚙️ How It Works
+                        </a>
+
+                        <button
+                            className="drawer-link-btn"
+                            onClick={() => {
+                                setMobileMenu(false);
+                                onMyReports();
+                            }}
+                        >
+                            📋 My Reports
+                        </button>
+                    </div>
+
+                    <div className="mobile-drawer-divider" />
+
+                    {currentUser && (
+                        <div className="mobile-drawer-user">
+                            <div className="drawer-user-pill">
+                                👤 {currentUser.name || "User"} · {currentUser.role ? (currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1)) : "Citizen"}
+                            </div>
+
+                            <div className="drawer-user-actions">
+                                <button
+                                    className="drawer-action-btn switch-btn"
+                                    onClick={() => {
+                                        setMobileMenu(false);
+                                        logout();
+                                        window.location.href = "/login";
+                                    }}
+                                >
+                                    🔄 Switch Role
+                                </button>
+                                <button
+                                    className="drawer-action-btn logout-btn"
+                                    onClick={() => {
+                                        setMobileMenu(false);
+                                        logout();
+                                    }}
+                                >
+                                    🚪 Logout
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+
             {/* NAVBAR */}
             <header className="navbar">
                 <div className="nav-container">
@@ -118,49 +218,33 @@ function Home({
                         </div>
                     </div>
 
-                    <nav
-                        className={`nav-links ${mobileMenu ? "mobile-open" : ""}`}
-                    >
+                    {/* DESKTOP NAVIGATION LINKS */}
+                    <nav className="nav-links desktop-nav">
 
-                        <a
-                            href="#competition"
-                            onClick={() => setMobileMenu(false)}
-                        >
+                        <a href="#competition">
                             🏆 Leaderboard
                         </a>
 
-                        <a
-                            href="#features"
-                            onClick={() => setMobileMenu(false)}
-                        >
+                        <a href="#features">
                             Features
                         </a>
 
-                        <a
-                            href="#how-it-works"
-                            onClick={() => setMobileMenu(false)}
-                        >
+                        <a href="#how-it-works">
                             How It Works
                         </a>
 
                         {/* MY REPORTS */}
                         <button
                             className="nav-login"
-                            onClick={() => {
-                                setMobileMenu(false);
-                                onMyReports();
-                            }}
+                            onClick={onMyReports}
                         >
                             My Reports
                         </button>
 
                         {/* REPORT WASTE */}
                         <button
-                            className="nav-report"
-                            onClick={() => {
-                                setMobileMenu(false);
-                                onReportWaste();
-                            }}
+                            className="nav-report desktop-only-btn"
+                            onClick={onReportWaste}
                         >
                             Report Waste
                             <ArrowRight size={16} />
@@ -195,8 +279,9 @@ function Home({
                     <button
                         className="menu-button"
                         onClick={() => setMobileMenu(!mobileMenu)}
+                        aria-label="Toggle Navigation Menu"
                     >
-                        {mobileMenu ? <X /> : <Menu />}
+                        {mobileMenu ? <X size={22} /> : <Menu size={22} />}
                     </button>
 
                 </div>
@@ -213,42 +298,38 @@ function Home({
 
                             <div className="hero-badge">
                                 <Sparkles size={15} />
-                                AI-POWERED SMART WASTE MANAGEMENT
+                                CITY WASTE INTELLIGENCE
                             </div>
 
                             <h1>
-                                A Cleaner City
+                                Smarter Waste
                                 <br />
                                 <span>
-                                    Starts With You.
+                                    Management
                                 </span>
                             </h1>
 
                             <p className="hero-description">
-                                Report waste, track collection vehicles,
-                                predict waste hotspots, and help your city
-                                build a smarter and cleaner future.
+                                AI-powered waste reporting and real-time city cleanliness tracking.
                             </p>
 
                             <div className="hero-buttons">
 
                                 <button
-                                    className="primary-button"
+                                    className="primary-button hero-main-cta"
                                     onClick={onReportWaste}
                                 >
                                     <Camera size={19} />
-                                    Report Waste
-                                    <ArrowRight size={17} />
+                                    📷 Report Waste →
                                 </button>
 
                                 <a
                                     href="#competition"
-                                    className="secondary-button"
-                                    style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+                                    className="secondary-button hero-leaderboard-cta"
+                                    style={{ textDecoration: "none" }}
                                 >
                                     <Trophy size={18} />
-                                    View Cleanliness Leaderboard
-                                    <ChevronRight size={17} />
+                                    🏆 View Cleanliness Leaderboard →
                                 </a>
 
                             </div>

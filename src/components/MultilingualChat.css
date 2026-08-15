@@ -343,11 +343,12 @@
     .cleantrack-chat-widget {
         bottom: 16px;
         right: 16px;
+        z-index: 9990;
     }
 
     .chat-toggle-btn {
-        width: 54px;
-        height: 54px;
+        width: 56px;
+        height: 56px;
     }
 
     .chat-window {
