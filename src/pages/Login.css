@@ -66,6 +66,74 @@
     border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+/* PORTAL TABS NAV */
+.portal-tabs-nav {
+    display: flex;
+    background: #f1f5f9;
+    padding: 5px;
+    border-radius: 14px;
+    margin-bottom: 22px;
+    gap: 4px;
+}
+
+.portal-tab-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 6px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.portal-tab-btn:hover {
+    color: #0f172a;
+}
+
+.portal-tab-btn.active {
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.portal-tab-btn.active.citizen {
+    color: #16a34a;
+}
+
+.portal-tab-btn.active.municipal {
+    color: #0284c7;
+}
+
+.portal-tab-btn.active.admin {
+    color: #9333ea;
+}
+
+.staff-portal-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.staff-portal-notice svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #16a34a;
+}
+
 .login-card-header {
     margin-bottom: 22px;
     text-align: center;

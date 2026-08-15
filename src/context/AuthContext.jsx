@@ -19,7 +19,8 @@ import {
 } from "../services/firebase";
 
 import {
-    authenticateUser,
+    resolveUserRole,
+    TRUSTED_STAFF_ROLES,
     getStoredSession,
     saveSession,
     clearSession,
@@ -28,15 +29,16 @@ import {
 const AuthContext = createContext(null);
 
 /**
- * Creates standardized CleanTrack Citizen session object from Firebase User.
+ * Creates standardized CleanTrack session object from Firebase User.
  */
-function createCitizenSession(firebaseUser, provider = "google") {
+function createSessionObject(firebaseUser, provider = "google", explicitRole = null) {
     if (!firebaseUser) return null;
+    const role = explicitRole || resolveUserRole(firebaseUser);
     return {
         id: firebaseUser.uid,
         name: firebaseUser.displayName || firebaseUser.email,
         email: firebaseUser.email,
-        role: "citizen",
+        role: role,
         provider: provider,
         loginTime: new Date().toISOString(),
     };
@@ -49,6 +51,8 @@ function formatFirebaseError(error) {
     if (!error) return "An error occurred during authentication.";
     const code = error.code || "";
     switch (code) {
+        case "auth/unauthorized-role":
+            return error.message || "Access denied. You do not have permission for this portal.";
         case "auth/unauthorized-domain":
             return "This domain is not authorized for Google Sign-In. Please check your Firebase Console settings.";
         case "auth/popup-blocked":
@@ -58,7 +62,7 @@ function formatFirebaseError(error) {
         case "auth/network-request-failed":
             return "Network connection error. Please check your internet connection and try again.";
         case "auth/operation-not-allowed":
-            return "Google Sign-In is not enabled in Firebase Console. Please enable Google under Authentication -> Sign-in method.";
+            return "Sign-in method is not enabled in Firebase Console. Please enable it under Authentication -> Sign-in method.";
         case "auth/account-exists-with-different-credential":
             return "An account already exists with the same email address using a different sign-in method.";
         case "auth/invalid-credential":
@@ -86,7 +90,7 @@ export function AuthProvider({ children }) {
     const [authError, setAuthError] = useState(null);
 
     /*
-     * Listen to Firebase authentication state & redirect results for Citizens.
+     * Listen to Firebase authentication state & redirect results.
      * Keeps isLoading = true until getRedirectResult and initial onAuthStateChanged settle,
      * preventing race conditions and premature redirection.
      */
@@ -119,8 +123,11 @@ export function AuthProvider({ children }) {
                 if (activeUser) {
                     const providerId = activeUser.providerData?.[0]?.providerId;
                     const provider = providerId === "google.com" ? "google" : "firebase";
-                    const citizenSession = createCitizenSession(activeUser, provider);
-                    setCurrentUser(citizenSession);
+                    const session = createSessionObject(activeUser, provider);
+                    setCurrentUser(session);
+                    if (session.role === "admin" || session.role === "municipal") {
+                        saveSession(session);
+                    }
                 } else {
                     const storedSession = getStoredSession();
                     if (
@@ -152,34 +159,70 @@ export function AuthProvider({ children }) {
 
     /*
      * Login Function
-     * Handles both Admin/Municipal (existing local demo authentication) and Citizen (Firebase).
+     * Authenticates via Firebase Authentication and verifies trusted roles for Admin & Municipal.
+     * @param {string} email
+     * @param {string} password
+     * @param {string|null} requiredRole - Optional portal constraint ("citizen", "municipal", "admin")
      */
-    const login = async (email, password) => {
+    const login = async (email, password, requiredRole = null) => {
         setIsLoading(true);
         setAuthError(null);
+        const trimmedEmail = email.trim().toLowerCase();
+
         try {
-            // 1. Check if input matches Admin or Municipal credentials
-            const demoUser = authenticateUser(email, password);
-            if (
-                demoUser &&
-                (demoUser.role === "admin" || demoUser.role === "municipal")
-            ) {
-                saveSession(demoUser);
-                setCurrentUser(demoUser);
-                return { success: true, user: demoUser };
+            let userCredential;
+            try {
+                userCredential = await signInWithEmailAndPassword(
+                    auth,
+                    trimmedEmail,
+                    password
+                );
+            } catch (signInErr) {
+                // Auto-provision pre-created staff/admin demo accounts in Firebase Auth on first login if needed
+                if (
+                    (signInErr.code === "auth/user-not-found" ||
+                        signInErr.code === "auth/invalid-credential") &&
+                    TRUSTED_STAFF_ROLES[trimmedEmail]
+                ) {
+                    try {
+                        userCredential = await createUserWithEmailAndPassword(
+                            auth,
+                            trimmedEmail,
+                            password
+                        );
+                    } catch (createErr) {
+                        throw signInErr;
+                    }
+                } else {
+                    throw signInErr;
+                }
             }
 
-            // 2. Otherwise authenticate Citizen via Firebase Email/Password
-            const userCredential = await signInWithEmailAndPassword(
-                auth,
-                email.trim(),
-                password
-            );
             const firebaseUser = userCredential.user;
-            const citizenSession = createCitizenSession(firebaseUser, "firebase");
+            const role = resolveUserRole(firebaseUser);
 
-            setCurrentUser(citizenSession);
-            return { success: true, user: citizenSession };
+            // Enforce role authorization if login was initiated from a portal with requiredRole
+            if (requiredRole && role !== requiredRole) {
+                await signOut(auth);
+                const roleTitle =
+                    requiredRole === "admin"
+                        ? "System Administrator"
+                        : requiredRole === "municipal"
+                        ? "Municipal Staff"
+                        : "Citizen";
+                throw {
+                    code: "auth/unauthorized-role",
+                    message: `Access denied. This account does not have ${roleTitle} permissions.`,
+                };
+            }
+
+            const session = createSessionObject(firebaseUser, "firebase", role);
+            if (role === "admin" || role === "municipal") {
+                saveSession(session);
+            }
+
+            setCurrentUser(session);
+            return { success: true, user: session };
         } catch (error) {
             console.error("Firebase Auth Error (login):", error);
             if (error && error.code) {
@@ -199,7 +242,7 @@ export function AuthProvider({ children }) {
 
     /*
      * Register Citizen Function
-     * Flexible signature supporting register(email, password, name) or register(name, email, password)
+     * Strictly creates Citizen accounts via Firebase Authentication.
      */
     const register = async (arg1, arg2, arg3) => {
         let name = "";
@@ -232,7 +275,7 @@ export function AuthProvider({ children }) {
                 });
             }
 
-            const citizenSession = createCitizenSession(firebaseUser, "firebase");
+            const citizenSession = createSessionObject(firebaseUser, "firebase", "citizen");
             if (name && name.trim()) {
                 citizenSession.name = name.trim();
             }
@@ -258,7 +301,7 @@ export function AuthProvider({ children }) {
 
     /*
      * Google Sign-In Function for Citizens
-     * Supports brand new Google users and existing Google users.
+     * Supports brand new Google users and existing Google users as Citizens.
      * Uses Popup on Desktop and Redirect on Mobile / Popup-blocked environments.
      */
     const loginWithGoogle = async () => {
@@ -278,7 +321,7 @@ export function AuthProvider({ children }) {
                     const result = await signInWithPopup(auth, googleProvider);
                     if (result && result.user) {
                         const firebaseUser = result.user;
-                        const citizenSession = createCitizenSession(firebaseUser, "google");
+                        const citizenSession = createSessionObject(firebaseUser, "google", "citizen");
                         setCurrentUser(citizenSession);
                         setIsLoading(false);
                         return { success: true, user: citizenSession };
@@ -313,7 +356,7 @@ export function AuthProvider({ children }) {
 
     /*
      * Logout Function
-     * Signs out Firebase for Citizens and clears local storage for Admin/Municipal.
+     * Signs out Firebase for all users and clears local storage.
      */
     const logout = async () => {
         setAuthError(null);

@@ -1,20 +1,33 @@
 // ==========================================================================
-// CENTRALIZED AUTHENTICATION UTILITY
+// CENTRALIZED AUTHENTICATION UTILITY & ROLE REGISTRY
 // CleanTrack AI Waste Management System
 // ==========================================================================
 
 const SESSION_KEY = "cleantrack_auth_session";
 
 /**
- * Predefined Demo Accounts
- * Clearly labeled as DEMO ACCOUNTS for prototype purposes.
+ * Trusted Staff & Admin Role Registry
+ * Maps authorized staff email addresses to elevated roles (municipal / admin).
+ * ALL user authentications (passwords) are strictly verified by Firebase Authentication.
+ * NO passwords exist in source code, localStorage, or frontend bundles.
+ */
+export const TRUSTED_STAFF_ROLES = {
+    "admin@cleantrack.demo": "admin",
+    "admin@cleantrack.ai": "admin",
+    "municipal@cleantrack.demo": "municipal",
+    "municipal@cleantrack.ai": "municipal",
+    "driver@cleantrack.demo": "municipal",
+};
+
+/**
+ * Predefined Staff Info (Metadata only — NO PASSWORDS)
+ * Used purely for display hints or portal labels.
  */
 export const DEMO_USERS = [
     {
         id: "citizen-001",
-        name: "Prerak (Citizen)",
+        name: "Citizen Account",
         email: "citizen@cleantrack.demo",
-        password: "citizen123",
         role: "citizen",
         subtitle: "Public Citizen & Waste Reporter",
     },
@@ -22,7 +35,6 @@ export const DEMO_USERS = [
         id: "municipal-001",
         name: "Municipal Staff",
         email: "municipal@cleantrack.demo",
-        password: "municipal123",
         role: "municipal",
         subtitle: "Operations, Driver & Fleet Collector",
     },
@@ -30,49 +42,29 @@ export const DEMO_USERS = [
         id: "admin-001",
         name: "Administrator",
         email: "admin@cleantrack.demo",
-        password: "admin123",
         role: "admin",
         subtitle: "Municipal Verification & System Admin",
     },
 ];
 
 /**
- * Authenticate user against demo credentials.
- * Supports email, role name, or username matching (e.g. "citizen", "citizen@cleantrack.demo").
- * @param {string} emailOrUser
- * @param {string} password
- * @returns {Object|null} user session data without password
+ * Resolves trusted role for an authenticated Firebase user.
+ * @param {Object} firebaseUser
+ * @returns {string} "citizen" | "municipal" | "admin"
  */
-export function authenticateUser(emailOrUser, password) {
-    if (!emailOrUser || !password) return null;
+export function resolveUserRole(firebaseUser) {
+    if (!firebaseUser || !firebaseUser.email) return "citizen";
+    const normalizedEmail = firebaseUser.email.trim().toLowerCase();
 
-    const input = emailOrUser.trim().toLowerCase();
+    if (firebaseUser.role) {
+        return firebaseUser.role;
+    }
 
-    const user = DEMO_USERS.find((u) => {
-        const uEmail = u.email.toLowerCase();
-        const uRole = u.role.toLowerCase();
-        const uPrefix = uEmail.split("@")[0];
+    if (TRUSTED_STAFF_ROLES[normalizedEmail]) {
+        return TRUSTED_STAFF_ROLES[normalizedEmail];
+    }
 
-        const matchesIdentifier =
-            input === uEmail ||
-            input === uRole ||
-            input === uPrefix ||
-            input === u.id.toLowerCase();
-
-        return matchesIdentifier && password === u.password;
-    });
-
-    if (!user) return null;
-
-    // Return session object without plaintext password
-    return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        subtitle: user.subtitle,
-        loginTime: new Date().toISOString(),
-    };
+    return "citizen";
 }
 
 /**
