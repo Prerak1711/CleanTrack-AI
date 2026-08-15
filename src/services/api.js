@@ -9,7 +9,7 @@ import axios from "axios";
 //
 // Production:
 // VITE_API_URL=https://cleantrack-ai-backend.onrender.com
-//
+// Default backend URL: https://cleantrack-ai-backend.onrender.com
 // =========================================================
 
 const API_BASE_URL =

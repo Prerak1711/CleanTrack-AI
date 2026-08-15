@@ -449,7 +449,15 @@ function ReportWaste({ onBack = () => {} }) {
                 "Sending image to YOLO..."
             );
 
-            const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+            const API_URL =
+                import.meta.env.VITE_API_URL ||
+                "https://cleantrack-ai-backend.onrender.com";
+
+            if (!API_URL) {
+                throw new Error(
+                    "API configuration error: VITE_API_URL is missing. Please check your environment configuration."
+                );
+            }
 
             const response =
                 await fetch(
