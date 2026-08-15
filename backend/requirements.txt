@@ -1,4 +1,13 @@
 # CleanTrack AI Backend Dependencies
+# =========================================================
+# NOTE: torch and torchvision are NOT listed here intentionally.
+# They are installed separately in the Render Build Command using:
+#
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#
+# This ensures CPU-only wheels are always selected while allowing all
+# other packages below to resolve normally from PyPI.
+# =========================================================
 
 fastapi>=0.100.0
 uvicorn>=0.22.0
@@ -6,12 +15,3 @@ ultralytics>=8.0.0
 pillow>=9.5.0
 python-multipart>=0.0.6
 pydantic>=2.0.0
-
-# PyTorch CPU-only wheels.
-# Using --index-url (REPLACES PyPI) instead of --extra-index-url (supplements PyPI).
-# --extra-index-url would still allow pip to pick a CUDA wheel from PyPI
-# if its version number is higher than the CPU wheel, which defeats the purpose.
-# Render has no NVIDIA GPU; CUDA wheels are unnecessary and can cause OOM.
---index-url https://download.pytorch.org/whl/cpu
-torch>=2.0.0
-torchvision>=0.15.0
