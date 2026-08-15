@@ -15,6 +15,9 @@ import {
     Play,
     Compass,
     Radio,
+    LayoutDashboard,
+    ListTodo,
+    Map as MapIcon,
 } from "lucide-react";
 
 import {
@@ -86,6 +89,7 @@ function DriverDashboard({ onBack = () => { } }) {
 
     const [selectedReport, setSelectedReport] = useState(null);
     const [isRefreshingReports, setIsRefreshingReports] = useState(false);
+    const [mobileTab, setMobileTab] = useState("all");
 
     /*
      * ============================================================
@@ -1843,6 +1847,53 @@ function DriverDashboard({ onBack = () => { } }) {
 
                 </div>
             )}
+
+            {/* MOBILE BOTTOM NAVIGATION */}
+            <nav className="mobile-bottom-nav">
+                <button
+                    className={`nav-item ${mobileTab === "all" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("all");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                >
+                    <LayoutDashboard size={20} />
+                    <span>Home</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "tasks" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("tasks");
+                        const el = document.querySelector(".reports-section");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <ListTodo size={20} />
+                    <span>Tasks ({pendingReports.length})</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "map" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("map");
+                        const el = document.querySelector(".map-section-wrapper");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <MapIcon size={20} />
+                    <span>Map</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "route" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("route");
+                        const el = document.querySelector(".route-control-card");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <Navigation size={20} />
+                    <span>Route</span>
+                </button>
+            </nav>
 
         </div>
     );
