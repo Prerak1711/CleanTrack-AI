@@ -76,8 +76,8 @@ function DriverDashboard({ onBack = () => {} }) {
         };
     }, []);
 
-    // Driver Identity
-    const [driverId] = useState("driver-1");
+    // Driver Identity (Bound to Authenticated Firebase User)
+    const driverId = currentUser?.uid || currentUser?.email || "driver-1";
 
     // GPS & Live Location State
     const [driverLocation, setDriverLocation] = useState(null);
@@ -161,12 +161,16 @@ function DriverDashboard({ onBack = () => {} }) {
         };
 
         return reports
-            .filter((report) => report.status !== "collected")
+            .filter((report) => {
+                const isNotCollected = report.status !== "collected";
+                const isAssigned = !report.assignedDriverId || report.assignedDriverId === driverId;
+                return isNotCollected && isAssigned;
+            })
             .sort(
                 (a, b) =>
                     (priority[b.severity] || 0) - (priority[a.severity] || 0)
             );
-    }, [reports]);
+    }, [reports, driverId]);
 
 
     // --------------------------------------------------
@@ -357,7 +361,7 @@ function DriverDashboard({ onBack = () => {} }) {
     // MARK COLLECTED
     // --------------------------------------------------
 
-    const handleMarkCollected = (reportId) => {
+    const handleMarkCollected = async (reportId) => {
         const updatedReport = markReportCollected(reportId);
 
         if (!updatedReport) {
@@ -365,7 +369,8 @@ function DriverDashboard({ onBack = () => {} }) {
             return;
         }
 
-        setReports(getAllReports());
+        const latest = await asyncFetchAllReports();
+        setReports(latest);
         setSelectedReport(null);
     };
 

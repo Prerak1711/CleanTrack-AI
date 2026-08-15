@@ -48,10 +48,16 @@ def init_db():
             cleanPoints INTEGER,
             pointsAwarded INTEGER,
             verifiedAt TEXT,
-            collectedAt TEXT
+            collectedAt TEXT,
+            assignedDriverId TEXT
         )
     """)
     conn.commit()
+    try:
+        cursor.execute("ALTER TABLE reports ADD COLUMN assignedDriverId TEXT")
+        conn.commit()
+    except Exception:
+        pass
     conn.close()
 
 
@@ -783,6 +789,54 @@ def upload_image_to_supabase_server(report_id: str, base64_image: str, filename:
         return None
 
 
+def fetch_reports_from_supabase_server():
+    """Fetch all reports directly from Supabase PostgreSQL server-side using service credentials."""
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/reports?select=*&order=created_at.desc"
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, list) and len(data) > 0:
+                formatted = []
+                for row in data:
+                    formatted.append({
+                        "id": row.get("id"),
+                        "createdAt": row.get("created_at") or row.get("createdAt"),
+                        "image": row.get("image_url") or row.get("image"),
+                        "imageName": row.get("image_name") or row.get("imageName") or "waste_photo.jpg",
+                        "location": {
+                            "latitude": float(row.get("latitude") or 0),
+                            "longitude": float(row.get("longitude") or 0),
+                            "accuracy": float(row.get("accuracy")) if row.get("accuracy") is not None else None,
+                        },
+                        "category": row.get("category", "Unknown"),
+                        "confidence": float(row.get("confidence") or 0),
+                        "objectCount": int(row.get("object_count") or row.get("objectCount") or 0),
+                        "detections": json.loads(row["detections"]) if isinstance(row.get("detections"), str) else (row.get("detections") or []),
+                        "severity": row.get("severity", "Low"),
+                        "severityReason": row.get("severity_reason") or row.get("severityReason") or "",
+                        "description": row.get("description", ""),
+                        "userId": row.get("user_id") or row.get("userId"),
+                        "reporterName": row.get("reporter_name") or row.get("reporterName") or "Citizen User",
+                        "assignedDriverId": row.get("assigned_driver_id") or row.get("assignedDriverId") or None,
+                        "verificationStatus": row.get("verification_status") or row.get("verificationStatus") or "pending",
+                        "status": row.get("status", "reported"),
+                        "cleanPoints": int(row.get("clean_points") or row.get("cleanPoints") or 0),
+                        "pointsAwarded": bool(row.get("points_awarded") or row.get("pointsAwarded")),
+                        "verifiedAt": row.get("verified_at") or row.get("verifiedAt"),
+                        "collectedAt": row.get("collected_at") or row.get("collectedAt"),
+                    })
+                return formatted
+    except Exception as e:
+        print("Server-side Supabase fetch reports warning:", e)
+        return None
+    return None
+
+
 def save_report_to_supabase_server(report_data: dict):
     """Insert report record into Supabase PostgreSQL database server-side."""
     try:
@@ -846,6 +900,7 @@ class ReportCreateSchema(BaseModel):
     description: Optional[str] = ""
     userId: Optional[str] = None
     reporterName: Optional[str] = "Citizen User"
+    assignedDriverId: Optional[str] = None
     verificationStatus: Optional[str] = "pending"
     status: Optional[str] = "reported"
     cleanPoints: Optional[int] = 0
@@ -857,6 +912,7 @@ class ReportUpdateSchema(BaseModel):
     verificationStatus: Optional[str] = None
     verifiedAt: Optional[str] = None
     collectedAt: Optional[str] = None
+    assignedDriverId: Optional[str] = None
     cleanPoints: Optional[int] = None
     pointsAwarded: Optional[bool] = None
     userRole: Optional[str] = None
@@ -888,6 +944,7 @@ def row_to_report(row):
         "pointsAwarded": bool(row[19]),
         "verifiedAt": row[20],
         "collectedAt": row[21],
+        "assignedDriverId": row[22] if len(row) > 22 else None,
     }
 
 
@@ -897,14 +954,18 @@ def row_to_report(row):
 
 @app.get("/reports")
 def get_all_reports():
-    """Retrieve all reports from shared database ordered by creation time."""
+    """Retrieve all reports from shared Supabase database (with SQLite fallback)."""
+    supabase_reports = fetch_reports_from_supabase_server()
+    if supabase_reports is not None and len(supabase_reports) > 0:
+        return supabase_reports
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("""
         SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
                category, confidence, objectCount, detections, severity, severityReason,
                description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
         FROM reports ORDER BY createdAt DESC
     """)
     rows = cursor.fetchall()
@@ -982,6 +1043,7 @@ def create_report(report: ReportCreateSchema, request: Request):
         "description": report.description or "",
         "user_id": user_id,
         "reporter_name": reporter_name or "Citizen User",
+        "assigned_driver_id": report.assignedDriverId or None,
         "verification_status": secure_verification_status,
         "status": secure_status,
         "clean_points": secure_clean_points,
@@ -997,8 +1059,8 @@ def create_report(report: ReportCreateSchema, request: Request):
             id, createdAt, image, imageName, latitude, longitude, accuracy,
             category, confidence, objectCount, detections, severity, severityReason,
             description, userId, reporterName, verificationStatus, status,
-            cleanPoints, pointsAwarded, verifiedAt, collectedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         report_id,
         created_at,
@@ -1021,7 +1083,8 @@ def create_report(report: ReportCreateSchema, request: Request):
         secure_clean_points,
         0,
         None,
-        None
+        None,
+        report.assignedDriverId or None,
     ))
     conn.commit()
 
@@ -1029,7 +1092,7 @@ def create_report(report: ReportCreateSchema, request: Request):
         SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
                category, confidence, objectCount, detections, severity, severityReason,
                description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
         FROM reports WHERE id = ?
     """, (report_id,))
     row = cursor.fetchone()
@@ -1048,7 +1111,7 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
         SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
                category, confidence, objectCount, detections, severity, severityReason,
                description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
         FROM reports WHERE id = ?
     """, (report_id,))
     row = cursor.fetchone()
@@ -1079,6 +1142,7 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
     new_ver_status = updates.verificationStatus if updates.verificationStatus is not None else existing["verificationStatus"]
     new_verified_at = updates.verifiedAt if updates.verifiedAt is not None else existing["verifiedAt"]
     new_collected_at = updates.collectedAt if updates.collectedAt is not None else existing["collectedAt"]
+    new_assigned_driver = updates.assignedDriverId if updates.assignedDriverId is not None else existing.get("assignedDriverId")
     new_points = updates.cleanPoints if updates.cleanPoints is not None else existing["cleanPoints"]
     new_awarded = 1 if (updates.pointsAwarded if updates.pointsAwarded is not None else existing["pointsAwarded"]) else 0
 
@@ -1088,6 +1152,7 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
         "verification_status": new_ver_status,
         "verified_at": new_verified_at,
         "collected_at": new_collected_at,
+        "assigned_driver_id": new_assigned_driver,
         "clean_points": new_points,
         "points_awarded": bool(new_awarded),
     }
@@ -1100,16 +1165,17 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
             verifiedAt = ?,
             collectedAt = ?,
             cleanPoints = ?,
-            pointsAwarded = ?
+            pointsAwarded = ?,
+            assignedDriverId = ?
         WHERE id = ?
-    """, (new_status, new_ver_status, new_verified_at, new_collected_at, new_points, new_awarded, report_id))
+    """, (new_status, new_ver_status, new_verified_at, new_collected_at, new_points, new_awarded, new_assigned_driver, report_id))
     conn.commit()
 
     cursor.execute("""
         SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
                category, confidence, objectCount, detections, severity, severityReason,
                description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
         FROM reports WHERE id = ?
     """, (report_id,))
     row = cursor.fetchone()

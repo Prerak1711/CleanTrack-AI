@@ -19,6 +19,7 @@ ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS severity_reason TEXT;
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS description TEXT;
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS user_id TEXT;
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS reporter_name TEXT DEFAULT 'Citizen User';
+ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS assigned_driver_id TEXT;
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'pending';
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'reported';
 ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS clean_points INTEGER DEFAULT 0;
