@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
 
 import {
     ArrowLeft,
@@ -34,57 +34,247 @@ import "./DriverDashboard.css";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
 
-function DriverDashboard({ onBack = () => {} }) {
+function DriverDashboard({ onBack = () => { } }) {
     const { currentUser, logout } = useAuth();
-    const [reports, setReports] = useState(() => getAllReports());
-    const [selectedReport, setSelectedReport] = useState(null);
 
-    // Sync reports from Supabase/Backend
-    useEffect(() => {
-        const syncData = async () => {
-            const latestReports = await asyncFetchAllReports();
-            setReports(latestReports);
-        };
+    /*
+     * ============================================================
+     * DRIVER IDENTITY
+     * ============================================================
+     */
+    const driverId =
+        currentUser?.uid ||
+        currentUser?.email ||
+        "driver-1";
 
-        syncData();
-        window.addEventListener("storage", syncData);
-        window.addEventListener("cleantrack_reports_updated", syncData);
-
-        let realtimeChannel = null;
-        if (supabase) {
-            realtimeChannel = supabase
-                .channel("driver-reports-changes")
-                .on(
-                    "postgres_changes",
-                    { event: "*", schema: "public", table: "reports" },
-                    () => {
-                        syncData();
-                    }
-                )
-                .subscribe();
+    /*
+     * ============================================================
+     * REPORT STATE
+     * ============================================================
+     *
+     * localStorage is used only for the initial UI state.
+     *
+     * The authoritative source is:
+     *
+     * Driver Dashboard
+     *       ↓
+     * asyncFetchAllReports()
+     *       ↓
+     * GET /reports
+     *       ↓
+     * Render FastAPI
+     *       ↓
+     * Supabase PostgreSQL
+     */
+    const [reports, setReports] = useState(() => {
+        try {
+            return getAllReports();
+        } catch (error) {
+            console.error("Failed to load cached reports:", error);
+            return [];
         }
+    });
 
-        const intervalId = setInterval(syncData, 5000);
+    const [selectedReport, setSelectedReport] = useState(null);
+    const [isRefreshingReports, setIsRefreshingReports] = useState(false);
 
-        return () => {
-            window.removeEventListener("storage", syncData);
-            window.removeEventListener("cleantrack_reports_updated", syncData);
-            if (realtimeChannel && supabase) {
-                supabase.removeChannel(realtimeChannel);
+    /*
+     * ============================================================
+     * AUTHORITATIVE REPORT SYNC
+     * ============================================================
+     */
+    const syncReports = useCallback(async () => {
+        try {
+            console.log("DRIVER DASHBOARD: Fetching reports from backend...");
+
+            const latestReports = await asyncFetchAllReports();
+
+            /*
+             * IMPORTANT:
+             *
+             * Do NOT replace valid existing reports with [] because
+             * of a temporary network/cache failure.
+             *
+             * asyncFetchAllReports() is expected to preserve the
+             * existing cache when the backend is unavailable.
+             */
+            if (!Array.isArray(latestReports)) {
+                console.warn(
+                    "DRIVER DASHBOARD: Backend returned invalid reports:",
+                    latestReports
+                );
+                return;
             }
-            clearInterval(intervalId);
-        };
+
+            console.log(
+                `DRIVER DASHBOARD: Received ${latestReports.length} reports`
+            );
+
+            console.log(
+                "DRIVER DASHBOARD REPORT IDS:",
+                latestReports.map((report) => ({
+                    id: report?.id,
+                    status: report?.status,
+                    assignedDriverId: report?.assignedDriverId,
+                    category: report?.category,
+                }))
+            );
+
+            setReports(latestReports);
+        } catch (error) {
+            /*
+             * Never wipe the current dashboard state because of a
+             * temporary backend/network error.
+             */
+            console.error(
+                "DRIVER DASHBOARD: Failed to synchronize reports:",
+                error
+            );
+        }
     }, []);
 
-    // Driver Identity (Bound to Authenticated Firebase User)
-    const driverId = currentUser?.uid || currentUser?.email || "driver-1";
+    /*
+     * ============================================================
+     * INITIAL LOAD + POLLING + EVENTS + REALTIME
+     * ============================================================
+     */
+    useEffect(() => {
+        let isMounted = true;
+        let realtimeChannel = null;
 
-    // GPS & Live Location State
+        const initialSync = async () => {
+            try {
+                if (!isMounted) return;
+                await syncReports();
+            } catch (error) {
+                console.error(
+                    "DRIVER DASHBOARD: Initial report sync failed:",
+                    error
+                );
+            }
+        };
+
+        initialSync();
+
+        /*
+         * Same-tab / cross-tab localStorage event
+         */
+        const handleStorageChange = () => {
+            console.log(
+                "DRIVER DASHBOARD: Storage change detected. Syncing..."
+            );
+            syncReports();
+        };
+
+        /*
+         * Custom CleanTrack event
+         */
+        const handleReportsUpdated = () => {
+            console.log(
+                "DRIVER DASHBOARD: CleanTrack report update detected. Syncing..."
+            );
+            syncReports();
+        };
+
+        window.addEventListener("storage", handleStorageChange);
+        window.addEventListener(
+            "cleantrack_reports_updated",
+            handleReportsUpdated
+        );
+
+        /*
+         * Supabase Realtime
+         *
+         * This is supplementary. The backend GET /reports remains
+         * the authoritative read path.
+         */
+        if (supabase) {
+            try {
+                realtimeChannel = supabase
+                    .channel("driver-reports-changes")
+                    .on(
+                        "postgres_changes",
+                        {
+                            event: "*",
+                            schema: "public",
+                            table: "reports",
+                        },
+                        (payload) => {
+                            console.log(
+                                "DRIVER DASHBOARD: Supabase realtime event:",
+                                payload?.eventType
+                            );
+
+                            syncReports();
+                        }
+                    )
+                    .subscribe((status) => {
+                        console.log(
+                            "DRIVER DASHBOARD: Realtime status:",
+                            status
+                        );
+                    });
+            } catch (error) {
+                console.warn(
+                    "DRIVER DASHBOARD: Realtime subscription failed:",
+                    error
+                );
+            }
+        }
+
+        /*
+         * Poll every 5 seconds.
+         *
+         * This guarantees that a report created from another device
+         * will eventually appear even if Supabase realtime isn't
+         * available.
+         */
+        const intervalId = setInterval(() => {
+            syncReports();
+        }, 5000);
+
+        return () => {
+            isMounted = false;
+
+            window.removeEventListener(
+                "storage",
+                handleStorageChange
+            );
+
+            window.removeEventListener(
+                "cleantrack_reports_updated",
+                handleReportsUpdated
+            );
+
+            if (realtimeChannel && supabase) {
+                try {
+                    supabase.removeChannel(realtimeChannel);
+                } catch (error) {
+                    console.warn(
+                        "DRIVER DASHBOARD: Failed to remove realtime channel:",
+                        error
+                    );
+                }
+            }
+
+            clearInterval(intervalId);
+        };
+    }, [syncReports]);
+
+    /*
+     * ============================================================
+     * GPS STATE
+     * ============================================================
+     */
     const [driverLocation, setDriverLocation] = useState(null);
     const [isLocating, setIsLocating] = useState(true);
     const [gpsError, setGpsError] = useState(null);
 
-    // Route State
+    /*
+     * ============================================================
+     * ROUTE STATE
+     * ============================================================
+     */
     const [routeData, setRouteData] = useState({
         stops: [],
         coordinates: [],
@@ -93,16 +283,19 @@ function DriverDashboard({ onBack = () => {} }) {
         isCalculated: false,
         error: null,
     });
+
     const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
 
-
-    // --------------------------------------------------
-    // LIVE CONTINUOUS GPS LOCATION TRACKING (watchPosition)
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * LIVE GPS TRACKING
+     * ============================================================
+     */
     useEffect(() => {
         if (!navigator.geolocation) {
-            setGpsError("Geolocation is not supported by your browser.");
+            setGpsError(
+                "Geolocation is not supported by your browser."
+            );
             setIsLocating(false);
             return;
         }
@@ -122,15 +315,25 @@ function DriverDashboard({ onBack = () => {} }) {
                 setDriverLocation(newLocation);
                 setIsLocating(false);
 
-                // Save to shared localStorage for Admin Dashboard
                 saveDriverLocation(driverId, newLocation);
             },
             (error) => {
-                console.warn("Driver GPS Notice:", error.message);
-                setGpsError("GPS permission denied or unavailable. Map showing report bounds.");
+                console.warn(
+                    "Driver GPS Notice:",
+                    error.message
+                );
+
+                setGpsError(
+                    "GPS permission denied or unavailable. Map showing report bounds."
+                );
+
                 setIsLocating(false);
             },
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 5000,
+            }
         );
 
         return () => {
@@ -138,21 +341,50 @@ function DriverDashboard({ onBack = () => {} }) {
         };
     }, [driverId]);
 
+    /*
+     * ============================================================
+     * MANUAL REFRESH
+     * ============================================================
+     *
+     * IMPORTANT FIX:
+     *
+     * Previously this called getAllReports(), which only reads the
+     * local cache.
+     *
+     * It now calls asyncFetchAllReports(), which reaches the backend.
+     */
+    const refreshReports = async () => {
+        if (isRefreshingReports) return;
 
-    // --------------------------------------------------
-    // REFRESH REPORTS
-    // --------------------------------------------------
+        setIsRefreshingReports(true);
 
-    const refreshReports = () => {
-        const latestReports = getAllReports();
-        setReports(latestReports);
+        try {
+            console.log(
+                "DRIVER DASHBOARD: Manual refresh requested."
+            );
+
+            await syncReports();
+        } finally {
+            setIsRefreshingReports(false);
+        }
     };
 
-
-    // --------------------------------------------------
-    // PENDING REPORTS
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * PENDING REPORTS
+     * ============================================================
+     *
+     * IMPORTANT:
+     *
+     * A report is pending until it is collected.
+     *
+     * We intentionally do NOT hide reports because of
+     * assignedDriverId here.
+     *
+     * This prevents a citizen complaint from disappearing from
+     * the municipal driver's collection queue simply because
+     * another device/user wrote an assignment value.
+     */
     const pendingReports = useMemo(() => {
         const priority = {
             High: 3,
@@ -162,59 +394,95 @@ function DriverDashboard({ onBack = () => {} }) {
 
         return reports
             .filter((report) => {
-                const isNotCollected = report.status !== "collected";
-                const isAssigned = !report.assignedDriverId || report.assignedDriverId === driverId;
-                return isNotCollected && isAssigned;
+                if (!report) return false;
+
+                const isNotCollected =
+                    report.status !== "collected";
+
+                return isNotCollected;
             })
             .sort(
                 (a, b) =>
-                    (priority[b.severity] || 0) - (priority[a.severity] || 0)
+                    (priority[b?.severity] || 0) -
+                    (priority[a?.severity] || 0)
             );
-    }, [reports, driverId]);
+    }, [reports]);
 
+    /*
+     * ============================================================
+     * DEBUG REPORT COUNTS
+     * ============================================================
+     */
+    const highCount = pendingReports.filter(
+        (r) => r.severity === "High"
+    ).length;
 
-    // --------------------------------------------------
-    // COUNTS
-    // --------------------------------------------------
+    const mediumCount = pendingReports.filter(
+        (r) => r.severity === "Medium"
+    ).length;
 
-    const highCount = pendingReports.filter((r) => r.severity === "High").length;
-    const mediumCount = pendingReports.filter((r) => r.severity === "Medium").length;
-    const lowCount = pendingReports.filter((r) => r.severity === "Low").length;
+    const lowCount = pendingReports.filter(
+        (r) => r.severity === "Low"
+    ).length;
 
-    // Driver Status
+    /*
+     * ============================================================
+     * DRIVER STATUS
+     * ============================================================
+     */
     const driverStatus = getDriverStatus(driverLocation);
 
-
-    // --------------------------------------------------
-    // HAVERSINE DISTANCE HELPER (KM)
-    // --------------------------------------------------
-
-    const getHaversineDistanceKm = (lat1, lon1, lat2, lon2) => {
+    /*
+     * ============================================================
+     * HAVERSINE DISTANCE
+     * ============================================================
+     */
+    const getHaversineDistanceKm = (
+        lat1,
+        lon1,
+        lat2,
+        lon2
+    ) => {
         const R = 6371;
-        const dLat = ((lat2 - lat1) * Math.PI) / 180;
-        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+
+        const dLat =
+            ((lat2 - lat1) * Math.PI) / 180;
+
+        const dLon =
+            ((lon2 - lon1) * Math.PI) / 180;
+
         const a =
-            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.sin(dLat / 2) *
+            Math.sin(dLat / 2) +
             Math.cos((lat1 * Math.PI) / 180) *
-                Math.cos((lat2 * Math.PI) / 180) *
-                Math.sin(dLon / 2) *
-                Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            Math.cos((lat2 * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+
+        const c =
+            2 *
+            Math.atan2(
+                Math.sqrt(a),
+                Math.sqrt(1 - a)
+            );
+
         return R * c;
     };
 
-
-    // --------------------------------------------------
-    // ROUTE OPTIMIZATION & OSRM API
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * ROUTE OPTIMIZATION
+     * ============================================================
+     */
     const handleCalculateRoute = async () => {
         const validPending = pendingReports.filter(
-            (r) =>
-                typeof r?.location?.latitude === "number" &&
-                typeof r?.location?.longitude === "number" &&
-                !isNaN(r.location.latitude) &&
-                !isNaN(r.location.longitude)
+            (report) =>
+                typeof report?.location?.latitude ===
+                "number" &&
+                typeof report?.location?.longitude ===
+                "number" &&
+                !isNaN(report.location.latitude) &&
+                !isNaN(report.location.longitude)
         );
 
         if (validPending.length === 0) {
@@ -224,21 +492,25 @@ function DriverDashboard({ onBack = () => {} }) {
                 distanceKm: "0.0",
                 durationMin: 0,
                 isCalculated: true,
-                error: "No pending collection reports with valid GPS location.",
+                error:
+                    "No pending collection reports with valid GPS location.",
             });
+
             return;
         }
 
         setIsCalculatingRoute(true);
 
-        // Heuristic greedy route: severity weight + proximity
         const unvisited = [...validPending];
         const orderedStops = [];
 
-        let currentPos = driverLocation || {
-            latitude: validPending[0].location.latitude,
-            longitude: validPending[0].location.longitude,
-        };
+        let currentPos =
+            driverLocation || {
+                latitude:
+                    validPending[0].location.latitude,
+                longitude:
+                    validPending[0].location.longitude,
+            };
 
         while (unvisited.length > 0) {
             let bestIndex = 0;
@@ -246,14 +518,22 @@ function DriverDashboard({ onBack = () => {} }) {
 
             for (let i = 0; i < unvisited.length; i++) {
                 const rep = unvisited[i];
-                const dist = getHaversineDistanceKm(
-                    currentPos.latitude,
-                    currentPos.longitude,
-                    rep.location.latitude,
-                    rep.location.longitude
-                );
-                // Weight: High=10, Medium=3, Low=1
-                const weight = rep.severity === "High" ? 10 : (rep.severity === "Medium" ? 3 : 1);
+
+                const dist =
+                    getHaversineDistanceKm(
+                        currentPos.latitude,
+                        currentPos.longitude,
+                        rep.location.latitude,
+                        rep.location.longitude
+                    );
+
+                const weight =
+                    rep.severity === "High"
+                        ? 10
+                        : rep.severity === "Medium"
+                            ? 3
+                            : 1;
+
                 const score = dist / weight;
 
                 if (score < bestScore) {
@@ -262,45 +542,83 @@ function DriverDashboard({ onBack = () => {} }) {
                 }
             }
 
-            const nextStop = unvisited.splice(bestIndex, 1)[0];
+            const nextStop =
+                unvisited.splice(bestIndex, 1)[0];
+
             orderedStops.push(nextStop);
+
             currentPos = {
-                latitude: nextStop.location.latitude,
-                longitude: nextStop.location.longitude,
+                latitude:
+                    nextStop.location.latitude,
+                longitude:
+                    nextStop.location.longitude,
             };
         }
 
-        // Prepare OSRM URL (LON,LAT ordering)
         const waypoints = [];
+
         if (driverLocation) {
-            waypoints.push(`${driverLocation.longitude},${driverLocation.latitude}`);
+            waypoints.push(
+                `${driverLocation.longitude},${driverLocation.latitude}`
+            );
         }
+
         orderedStops.forEach((stop) => {
-            waypoints.push(`${stop.location.longitude},${stop.location.latitude}`);
+            waypoints.push(
+                `${stop.location.longitude},${stop.location.latitude}`
+            );
         });
 
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${waypoints.join(
-            ";"
-        )}?overview=full&geometries=geojson`;
+        const osrmUrl =
+            `https://router.project-osrm.org/route/v1/driving/` +
+            `${waypoints.join(";")}` +
+            `?overview=full&geometries=geojson`;
 
         try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 8000);
+            const controller =
+                new AbortController();
 
-            const response = await fetch(osrmUrl, { signal: controller.signal });
+            const timeoutId = setTimeout(
+                () => controller.abort(),
+                8000
+            );
+
+            const response = await fetch(
+                osrmUrl,
+                {
+                    signal: controller.signal,
+                }
+            );
+
             clearTimeout(timeoutId);
 
             if (!response.ok) {
-                throw new Error(`OSRM API status ${response.status}`);
+                throw new Error(
+                    `OSRM API status ${response.status}`
+                );
             }
 
             const data = await response.json();
 
-            if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+            if (
+                data.code === "Ok" &&
+                data.routes &&
+                data.routes.length > 0
+            ) {
                 const route = data.routes[0];
-                const leafletCoords = route.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-                const distKm = (route.distance / 1000).toFixed(1);
-                const durMin = Math.round(route.duration / 60);
+
+                const leafletCoords =
+                    route.geometry.coordinates.map(
+                        ([lon, lat]) => [lat, lon]
+                    );
+
+                const distKm = (
+                    route.distance / 1000
+                ).toFixed(1);
+
+                const durMin = Math.round(
+                    route.duration / 60
+                );
 
                 setRouteData({
                     stops: orderedStops,
@@ -311,131 +629,198 @@ function DriverDashboard({ onBack = () => {} }) {
                     error: null,
                 });
             } else {
-                throw new Error("OSRM response not ok");
+                throw new Error(
+                    "OSRM response not ok"
+                );
             }
         } catch (err) {
-            console.warn("OSRM routing fallback:", err.message);
+            console.warn(
+                "OSRM routing fallback:",
+                err.message
+            );
 
-            // Fallback straight line route
             const fallbackCoords = [];
+
             if (driverLocation) {
-                fallbackCoords.push([driverLocation.latitude, driverLocation.longitude]);
+                fallbackCoords.push([
+                    driverLocation.latitude,
+                    driverLocation.longitude,
+                ]);
             }
+
             orderedStops.forEach((stop) => {
-                fallbackCoords.push([stop.location.latitude, stop.location.longitude]);
+                fallbackCoords.push([
+                    stop.location.latitude,
+                    stop.location.longitude,
+                ]);
             });
 
             let totalDist = 0;
-            for (let i = 0; i < fallbackCoords.length - 1; i++) {
-                totalDist += getHaversineDistanceKm(
-                    fallbackCoords[i][0],
-                    fallbackCoords[i][1],
-                    fallbackCoords[i + 1][0],
-                    fallbackCoords[i + 1][1]
-                );
+
+            for (
+                let i = 0;
+                i < fallbackCoords.length - 1;
+                i++
+            ) {
+                totalDist +=
+                    getHaversineDistanceKm(
+                        fallbackCoords[i][0],
+                        fallbackCoords[i][1],
+                        fallbackCoords[i + 1][0],
+                        fallbackCoords[i + 1][1]
+                    );
             }
 
             setRouteData({
                 stops: orderedStops,
                 coordinates: fallbackCoords,
-                distanceKm: totalDist.toFixed(1),
-                durationMin: Math.round(totalDist * 2.5),
+                distanceKm:
+                    totalDist.toFixed(1),
+                durationMin:
+                    Math.round(totalDist * 2.5),
                 isCalculated: true,
-                error: "OSRM server unavailable. Showing direct route path.",
+                error:
+                    "OSRM server unavailable. Showing direct route path.",
             });
         } finally {
             setIsCalculatingRoute(false);
         }
     };
 
-
-    // Recalculate route if pending reports change while route is active
+    /*
+     * ============================================================
+     * RECALCULATE ROUTE WHEN REPORT COUNT CHANGES
+     * ============================================================
+     */
     useEffect(() => {
         if (routeData.isCalculated) {
             handleCalculateRoute();
         }
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingReports.length]);
 
+    /*
+     * ============================================================
+     * MARK REPORT COLLECTED
+     * ============================================================
+     */
+    const handleMarkCollected = async (
+        reportId
+    ) => {
+        try {
+            const updatedReport =
+                await markReportCollected(reportId);
 
-    // --------------------------------------------------
-    // MARK COLLECTED
-    // --------------------------------------------------
+            if (!updatedReport) {
+                alert(
+                    "Could not update this report."
+                );
+                return;
+            }
 
-    const handleMarkCollected = async (reportId) => {
-        const updatedReport = markReportCollected(reportId);
+            /*
+             * Re-fetch from authoritative backend.
+             */
+            await syncReports();
 
-        if (!updatedReport) {
-            alert("Could not update this report.");
-            return;
+            setSelectedReport(null);
+        } catch (error) {
+            console.error(
+                "Failed to mark report collected:",
+                error
+            );
+
+            alert(
+                "Could not update this report."
+            );
         }
-
-        const latest = await asyncFetchAllReports();
-        setReports(latest);
-        setSelectedReport(null);
     };
 
-
-    // --------------------------------------------------
-    // OPEN EXTERNAL MAP
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * OPEN MAP LOCATION
+     * ============================================================
+     */
     const openLocation = (report) => {
-        const latitude = report?.location?.latitude;
-        const longitude = report?.location?.longitude;
+        const latitude =
+            report?.location?.latitude;
 
-        if (typeof latitude !== "number" || typeof longitude !== "number") {
-            alert("GPS location is not available for this report.");
+        const longitude =
+            report?.location?.longitude;
+
+        if (
+            typeof latitude !== "number" ||
+            typeof longitude !== "number"
+        ) {
+            alert(
+                "GPS location is not available for this report."
+            );
             return;
         }
 
-        const mapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-        window.open(mapsUrl, "_blank", "noopener,noreferrer");
+        const mapsUrl =
+            `https://www.google.com/maps?q=${latitude},${longitude}`;
+
+        window.open(
+            mapsUrl,
+            "_blank",
+            "noopener,noreferrer"
+        );
     };
 
-
-    // --------------------------------------------------
-    // FORMAT DATE
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * DATE FORMATTER
+     * ============================================================
+     */
     const formatDate = (date) => {
         if (!date) return "Unknown";
+
         try {
-            return new Date(date).toLocaleString();
+            return new Date(
+                date
+            ).toLocaleString();
         } catch {
             return "Unknown";
         }
     };
 
-
-    // --------------------------------------------------
-    // SEVERITY CLASS
-    // --------------------------------------------------
-
-    const getSeverityClass = (severity) => {
+    /*
+     * ============================================================
+     * SEVERITY CLASS
+     * ============================================================
+     */
+    const getSeverityClass = (
+        severity
+    ) => {
         switch (severity) {
             case "High":
                 return "high";
+
             case "Medium":
                 return "medium";
+
             default:
                 return "low";
         }
     };
 
-
-    // --------------------------------------------------
-    // DASHBOARD RENDER
-    // --------------------------------------------------
-
+    /*
+     * ============================================================
+     * DASHBOARD
+     * ============================================================
+     */
     return (
         <div className="driver-page">
 
-            {/* ==========================================
-                HEADER
-            ========================================== */}
-
+            {/* HEADER */}
             <header className="driver-header">
-                <button className="back-button" onClick={onBack}>
+
+                <button
+                    className="back-button"
+                    onClick={onBack}
+                >
                     <ArrowLeft size={20} />
                     Back
                 </button>
@@ -444,34 +829,111 @@ function DriverDashboard({ onBack = () => {} }) {
                     <div className="truck-icon">
                         <Truck size={26} />
                     </div>
+
                     <div>
-                        <h1>Municipal Operations & Driver Portal</h1>
-                        <p>CleanTrack AI Fleet Management (ID: {driverId})</p>
+                        <h1>
+                            Municipal Operations & Driver Portal
+                        </h1>
+
+                        <p>
+                            CleanTrack AI Fleet Management
+                            (ID: {driverId})
+                        </p>
                     </div>
                 </div>
 
                 <div className="driver-header-right">
+
                     <button
                         className="refresh-button"
                         onClick={refreshReports}
+                        disabled={
+                            isRefreshingReports
+                        }
                         title="Refresh reports"
                     >
-                        <RefreshCw size={18} />
+                        <RefreshCw
+                            size={18}
+                            className={
+                                isRefreshingReports
+                                    ? "spin-icon"
+                                    : ""
+                            }
+                        />
                     </button>
 
-                    <div className={`driver-status ${(driverStatus || "Offline").toLowerCase()}`}>
+                    <div
+                        className={`driver-status ${(
+                            driverStatus ||
+                            "Offline"
+                        ).toLowerCase()
+                            }`}
+                    >
                         <span className="status-dot"></span>
-                        {isLocating ? "Locating..." : (driverStatus || "Offline")}
+
+                        {isLocating
+                            ? "Locating..."
+                            : driverStatus ||
+                            "Offline"}
                     </div>
 
                     {currentUser && (
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "8px" }}>
-                            <span style={{ fontSize: "12px", fontWeight: "700", color: "#0284c7", background: "#e0f2fe", border: "1px solid #bae6fd", padding: "4px 10px", borderRadius: "16px" }}>
-                                🚚 {currentUser.name} (Municipal)
+                        <div
+                            style={{
+                                display:
+                                    "flex",
+                                alignItems:
+                                    "center",
+                                gap: "8px",
+                                marginLeft:
+                                    "8px",
+                            }}
+                        >
+                            <span
+                                style={{
+                                    fontSize:
+                                        "12px",
+                                    fontWeight:
+                                        "700",
+                                    color:
+                                        "#0284c7",
+                                    background:
+                                        "#e0f2fe",
+                                    border:
+                                        "1px solid #bae6fd",
+                                    padding:
+                                        "4px 10px",
+                                    borderRadius:
+                                        "16px",
+                                }}
+                            >
+                                🚚{" "}
+                                {currentUser.name ||
+                                    currentUser.email ||
+                                    "Driver"}{" "}
+                                (Municipal)
                             </span>
+
                             <button
                                 onClick={logout}
-                                style={{ padding: "6px 12px", borderRadius: "16px", background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#334155", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
+                                style={{
+                                    padding:
+                                        "6px 12px",
+                                    borderRadius:
+                                        "16px",
+                                    background:
+                                        "#f1f5f9",
+                                    border:
+                                        "1px solid #cbd5e1",
+                                    color:
+                                        "#334155",
+                                    fontSize:
+                                        "12px",
+                                    fontWeight:
+                                        "700",
+                                    cursor:
+                                        "pointer",
+                                }}
                             >
                                 Logout
                             </button>
@@ -480,36 +942,51 @@ function DriverDashboard({ onBack = () => {} }) {
                 </div>
             </header>
 
-
-            {/* ==========================================
-                MAIN CONTENT
-            ========================================== */}
-
+            {/* MAIN */}
             <main className="driver-content">
 
-                {/* WELCOME BANNER */}
+                {/* WELCOME */}
                 <section className="welcome-card">
                     <div>
                         <div className="welcome-label">
                             <Radio size={15} />
-                            LIVE GPS BROADCAST ACTIVE ({driverId})
+                            LIVE GPS BROADCAST ACTIVE (
+                            {driverId})
                         </div>
-                        <h2>Today's Collection Overview</h2>
-                        <p>Real-time location sharing with Admin Dashboard & AI road routing.</p>
+
+                        <h2>
+                            Today's Collection Overview
+                        </h2>
+
+                        <p>
+                            Real-time location sharing
+                            with Admin Dashboard & AI
+                            road routing.
+                        </p>
                     </div>
-                    <Truck className="welcome-truck" size={58} />
+
+                    <Truck
+                        className="welcome-truck"
+                        size={58}
+                    />
                 </section>
 
-
-                {/* STATISTICS GRID */}
+                {/* STATS */}
                 <section className="stats-grid">
+
                     <div className="stat-card high-card">
                         <div className="stat-icon">
                             <AlertTriangle size={24} />
                         </div>
+
                         <div>
-                            <span>High Priority</span>
-                            <strong>{highCount}</strong>
+                            <span>
+                                High Priority
+                            </span>
+
+                            <strong>
+                                {highCount}
+                            </strong>
                         </div>
                     </div>
 
@@ -517,9 +994,15 @@ function DriverDashboard({ onBack = () => {} }) {
                         <div className="stat-icon">
                             <Clock size={24} />
                         </div>
+
                         <div>
-                            <span>Medium Priority</span>
-                            <strong>{mediumCount}</strong>
+                            <span>
+                                Medium Priority
+                            </span>
+
+                            <strong>
+                                {mediumCount}
+                            </strong>
                         </div>
                     </div>
 
@@ -527,83 +1010,158 @@ function DriverDashboard({ onBack = () => {} }) {
                         <div className="stat-icon">
                             <CheckCircle size={24} />
                         </div>
+
                         <div>
-                            <span>Low Priority</span>
-                            <strong>{lowCount}</strong>
+                            <span>
+                                Low Priority
+                            </span>
+
+                            <strong>
+                                {lowCount}
+                            </strong>
                         </div>
                     </div>
+
                 </section>
 
-
-                {/* ======================================
-                    BUILT-IN COLLECTION MAP SECTION
-                ====================================== */}
-
+                {/* MAP */}
                 <section className="map-section-wrapper">
+
                     <div className="map-section-header">
+
                         <div>
-                            <h2>Built-in Collection Map</h2>
-                            <p>Interactive real-time map displaying driver position & AI prioritized waste sites.</p>
+                            <h2>
+                                Built-in Collection Map
+                            </h2>
+
+                            <p>
+                                Interactive real-time map
+                                displaying driver position
+                                & AI prioritized waste
+                                sites.
+                            </p>
                         </div>
 
-                        {/* MAP LEGEND */}
                         <div className="map-legend">
-                            <span className="legend-item"><span className="legend-dot high"></span> High</span>
-                            <span className="legend-item"><span className="legend-dot medium"></span> Medium</span>
-                            <span className="legend-item"><span className="legend-dot low"></span> Low</span>
-                            <span className="legend-item"><span className="legend-dot driver"></span> 🚛 Driver</span>
+                            <span className="legend-item">
+                                <span className="legend-dot high"></span>
+                                High
+                            </span>
+
+                            <span className="legend-item">
+                                <span className="legend-dot medium"></span>
+                                Medium
+                            </span>
+
+                            <span className="legend-item">
+                                <span className="legend-dot low"></span>
+                                Low
+                            </span>
+
+                            <span className="legend-item">
+                                <span className="legend-dot driver"></span>
+                                🚛 Driver
+                            </span>
                         </div>
+
                     </div>
 
-                    {/* GPS ERROR WARNING BANNER */}
                     {gpsError && (
                         <div className="gps-alert-banner">
                             <Compass size={16} />
-                            <span>{gpsError}</span>
+                            <span>
+                                {gpsError}
+                            </span>
                         </div>
                     )}
 
-                    {/* LEAFLET MAP */}
                     <CollectionMap
                         reports={pendingReports}
-                        driverLocation={driverLocation}
-                        selectedReportId={selectedReport?.id}
-                        onSelectReport={(rep) => setSelectedReport(rep)}
-                        routeCoordinates={routeData.coordinates}
-                        routeStops={routeData.stops}
+                        driverLocation={
+                            driverLocation
+                        }
+                        selectedReportId={
+                            selectedReport?.id
+                        }
+                        onSelectReport={(report) =>
+                            setSelectedReport(
+                                report
+                            )
+                        }
+                        routeCoordinates={
+                            routeData.coordinates
+                        }
+                        routeStops={
+                            routeData.stops
+                        }
                     />
+
                 </section>
 
-
-                {/* ======================================
-                    ROUTE CONTROL & OPTIMIZATION BAR
-                ====================================== */}
-
+                {/* ROUTE */}
                 <section className="route-control-card">
+
                     <div className="route-control-header">
+
                         <div>
-                            <h3>Optimized Collection Route</h3>
+                            <h3>
+                                Optimized Collection Route
+                            </h3>
+
                             <p className="route-stats-summary">
                                 {routeData.isCalculated ? (
                                     <>
-                                        <strong>{routeData.stops.length}</strong> reports •{" "}
-                                        <strong>{routeData.distanceKm} km</strong> • ~
-                                        <strong>{routeData.durationMin} min</strong>
+                                        <strong>
+                                            {
+                                                routeData
+                                                    .stops
+                                                    .length
+                                            }
+                                        </strong>{" "}
+                                        reports •{" "}
+                                        <strong>
+                                            {
+                                                routeData.distanceKm
+                                            }{" "}
+                                            km
+                                        </strong>{" "}
+                                        • ~
+                                        <strong>
+                                            {
+                                                routeData.durationMin
+                                            }{" "}
+                                            min
+                                        </strong>
                                     </>
                                 ) : (
-                                    <>AI-optimized sequence based on severity priority and shortest road distance.</>
+                                    <>
+                                        AI-optimized
+                                        sequence based on
+                                        severity priority
+                                        and shortest road
+                                        distance.
+                                    </>
                                 )}
                             </p>
                         </div>
 
                         <button
                             className="start-route-button"
-                            onClick={handleCalculateRoute}
-                            disabled={isCalculatingRoute || pendingReports.length === 0}
+                            onClick={
+                                handleCalculateRoute
+                            }
+                            disabled={
+                                isCalculatingRoute ||
+                                pendingReports.length ===
+                                0
+                            }
                         >
                             {isCalculatingRoute ? (
                                 <>
-                                    <RefreshCw size={18} className="spin-icon" />
+                                    <RefreshCw
+                                        size={18}
+                                        className="spin-icon"
+                                    />
                                     Calculating Route...
                                 </>
                             ) : (
@@ -613,188 +1171,449 @@ function DriverDashboard({ onBack = () => {} }) {
                                 </>
                             )}
                         </button>
+
                     </div>
 
                     {routeData.error && (
                         <div className="route-notice-banner">
                             <AlertTriangle size={15} />
-                            <span>{routeData.error}</span>
+
+                            <span>
+                                {routeData.error}
+                            </span>
                         </div>
                     )}
 
-                    {/* OPTIMIZED STOPS SEQUENCE */}
-                    {routeData.stops.length > 0 && (
-                        <div className="route-stops-container">
-                            <span className="stops-label">Collection Order:</span>
-                            <div className="route-stops-grid">
-                                {routeData.stops.map((stop, index) => {
-                                    const isSelected = selectedReport?.id === stop.id;
-                                    const severitySymbol =
-                                        stop.severity === "High" ? "🔴" : (stop.severity === "Medium" ? "🟠" : "🟢");
+                    {routeData.stops.length >
+                        0 && (
+                            <div className="route-stops-container">
 
-                                    return (
-                                        <div
-                                            key={stop.id || index}
-                                            className={`route-stop-chip ${stop.severity.toLowerCase()} ${isSelected ? "active" : ""}`}
-                                            onClick={() => setSelectedReport(stop)}
-                                        >
-                                            <span className="stop-number">#{index + 1}</span>
-                                            <span className="stop-severity">{severitySymbol}</span>
-                                            <span className="stop-id">{stop.id}</span>
-                                            <span className="stop-category">— {stop.category || "Waste"}</span>
-                                        </div>
-                                    );
-                                })}
+                                <span className="stops-label">
+                                    Collection Order:
+                                </span>
+
+                                <div className="route-stops-grid">
+
+                                    {routeData.stops.map(
+                                        (
+                                            stop,
+                                            index
+                                        ) => {
+                                            const isSelected =
+                                                selectedReport?.id ===
+                                                stop.id;
+
+                                            const severitySymbol =
+                                                stop.severity ===
+                                                    "High"
+                                                    ? "🔴"
+                                                    : stop.severity ===
+                                                        "Medium"
+                                                        ? "🟠"
+                                                        : "🟢";
+
+                                            return (
+                                                <div
+                                                    key={
+                                                        stop.id ||
+                                                        index
+                                                    }
+                                                    className={`route-stop-chip ${(
+                                                        stop.severity ||
+                                                        "Low"
+                                                    ).toLowerCase()} ${isSelected
+                                                        ? "active"
+                                                        : ""
+                                                        }`}
+                                                    onClick={() =>
+                                                        setSelectedReport(
+                                                            stop
+                                                        )
+                                                    }
+                                                >
+                                                    <span className="stop-number">
+                                                        #
+                                                        {index +
+                                                            1}
+                                                    </span>
+
+                                                    <span className="stop-severity">
+                                                        {
+                                                            severitySymbol
+                                                        }
+                                                    </span>
+
+                                                    <span className="stop-id">
+                                                        {
+                                                            stop.id
+                                                        }
+                                                    </span>
+
+                                                    <span className="stop-category">
+                                                        —{" "}
+                                                        {stop.category ||
+                                                            "Waste"}
+                                                    </span>
+                                                </div>
+                                            );
+                                        }
+                                    )}
+
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+
                 </section>
 
-
-                {/* ======================================
-                    REQUESTS HEADER & LIST
-                ====================================== */}
-
+                {/* REPORTS */}
                 <section className="reports-section">
+
                     <div className="section-heading">
+
                         <div>
-                            <h2>Collection Requests</h2>
-                            <p>Reports automatically prioritized by AI severity.</p>
+                            <h2>
+                                Collection Requests
+                            </h2>
+
+                            <p>
+                                Reports automatically
+                                prioritized by AI
+                                severity.
+                            </p>
                         </div>
+
                         <span className="report-count">
-                            {pendingReports.length} pending
+                            {pendingReports.length}{" "}
+                            pending
                         </span>
+
                     </div>
 
-                    {/* EMPTY STATE */}
-                    {pendingReports.length === 0 ? (
+                    {/* EMPTY */}
+                    {pendingReports.length ===
+                        0 ? (
                         <div className="empty-state">
+
                             <CheckCircle size={54} />
-                            <h3>All Clear!</h3>
-                            <p>There are currently no pending collection requests.</p>
-                            <button className="empty-refresh-button" onClick={refreshReports}>
-                                <RefreshCw size={17} />
-                                Refresh
+
+                            <h3>
+                                All Clear!
+                            </h3>
+
+                            <p>
+                                There are currently
+                                no pending collection
+                                requests.
+                            </p>
+
+                            <button
+                                className="empty-refresh-button"
+                                onClick={
+                                    refreshReports
+                                }
+                                disabled={
+                                    isRefreshingReports
+                                }
+                            >
+                                <RefreshCw
+                                    size={17}
+                                    className={
+                                        isRefreshingReports
+                                            ? "spin-icon"
+                                            : ""
+                                    }
+                                />
+
+                                {isRefreshingReports
+                                    ? "Refreshing..."
+                                    : "Refresh"}
                             </button>
+
                         </div>
                     ) : (
 
                         /* REPORT LIST */
                         <div className="reports-list">
-                            {pendingReports.map((report, index) => {
-                                return (
-                                    <article className="report-card" key={report.id || index}>
 
-                                        {/* TOP BAR */}
+                            {pendingReports.map(
+                                (
+                                    report,
+                                    index
+                                ) => (
+                                    <article
+                                        className="report-card"
+                                        key={
+                                            report.id ||
+                                            index
+                                        }
+                                    >
+
+                                        {/* TOP */}
                                         <div className="report-top">
+
                                             <div className="report-title-area">
-                                                <span className={`severity-badge ${getSeverityClass(report.severity)}`}>
-                                                    {report.severity || "Low"} Severity
+
+                                                <span
+                                                    className={`severity-badge ${getSeverityClass(
+                                                        report.severity
+                                                    )}`}
+                                                >
+                                                    {report.severity ||
+                                                        "Low"}{" "}
+                                                    Severity
                                                 </span>
-                                                <h3>{report.category || "Unknown Waste"}</h3>
-                                                <p className="report-number">Report ID: {report.id}</p>
+
+                                                <h3>
+                                                    {report.category ||
+                                                        "Unknown Waste"}
+                                                </h3>
+
+                                                <p className="report-number">
+                                                    Report ID:{" "}
+                                                    {
+                                                        report.id
+                                                    }
+                                                </p>
+
                                             </div>
 
                                             <div className="report-date">
-                                                <Clock size={15} />
-                                                {formatDate(report.createdAt)}
+                                                <Clock
+                                                    size={
+                                                        15
+                                                    }
+                                                />
+
+                                                {formatDate(
+                                                    report.createdAt
+                                                )}
                                             </div>
+
                                         </div>
 
                                         {/* BODY */}
                                         <div className="report-body">
+
                                             {report.image && (
                                                 <div className="report-photo">
-                                                    <img src={report.image} alt="Reported waste" />
+
+                                                    <img
+                                                        src={
+                                                            report.image
+                                                        }
+                                                        alt="Reported waste"
+                                                        loading="lazy"
+                                                    />
+
                                                     <div className="photo-label">
-                                                        <Camera size={14} /> Citizen Photo
+                                                        <Camera
+                                                            size={
+                                                                14
+                                                            }
+                                                        />
+                                                        Citizen Photo
                                                     </div>
+
                                                 </div>
                                             )}
 
                                             <div className="report-information">
+
                                                 <div className="information-row">
+
                                                     <div className="information-icon">
-                                                        <MapPin size={18} />
+                                                        <MapPin
+                                                            size={
+                                                                18
+                                                            }
+                                                        />
                                                     </div>
+
                                                     <div>
-                                                        <span>GPS Location</span>
+                                                        <span>
+                                                            GPS Location
+                                                        </span>
+
                                                         <strong>
-                                                            {report.location?.latitude?.toFixed(6)},{" "}
-                                                            {report.location?.longitude?.toFixed(6)}
+                                                            {typeof report
+                                                                .location
+                                                                ?.latitude ===
+                                                                "number"
+                                                                ? report.location.latitude.toFixed(
+                                                                    6
+                                                                )
+                                                                : "N/A"}
+                                                            ,{" "}
+                                                            {typeof report
+                                                                .location
+                                                                ?.longitude ===
+                                                                "number"
+                                                                ? report.location.longitude.toFixed(
+                                                                    6
+                                                                )
+                                                                : "N/A"}
                                                         </strong>
                                                     </div>
+
                                                 </div>
 
                                                 <div className="information-row">
+
                                                     <div className="information-icon">
-                                                        <Package size={18} />
+                                                        <Package
+                                                            size={
+                                                                18
+                                                            }
+                                                        />
                                                     </div>
+
                                                     <div>
-                                                        <span>Waste Category</span>
-                                                        <strong>{report.category || "Unknown"}</strong>
+                                                        <span>
+                                                            Waste Category
+                                                        </span>
+
+                                                        <strong>
+                                                            {report.category ||
+                                                                "Unknown"}
+                                                        </strong>
                                                     </div>
+
                                                 </div>
 
                                                 <div className="information-row">
+
                                                     <div className="information-icon">
-                                                        <Target size={18} />
+                                                        <Target
+                                                            size={
+                                                                18
+                                                            }
+                                                        />
                                                     </div>
+
                                                     <div>
-                                                        <span>Objects Detected</span>
-                                                        <strong>{report.objectCount ?? 0}</strong>
+                                                        <span>
+                                                            Objects Detected
+                                                        </span>
+
+                                                        <strong>
+                                                            {
+                                                                report.objectCount
+                                                            }
+                                                        </strong>
                                                     </div>
+
                                                 </div>
 
                                                 <div className="information-row">
+
                                                     <div className="information-icon">
-                                                        <Target size={18} />
+                                                        <Target
+                                                            size={
+                                                                18
+                                                            }
+                                                        />
                                                     </div>
+
                                                     <div>
-                                                        <span>AI Confidence</span>
-                                                        <strong>{Math.round((report.confidence || 0) * 100)}%</strong>
+                                                        <span>
+                                                            AI Confidence
+                                                        </span>
+
+                                                        <strong>
+                                                            {Math.round(
+                                                                (report.confidence ||
+                                                                    0) *
+                                                                100
+                                                            )}
+                                                            %
+                                                        </strong>
                                                     </div>
+
                                                 </div>
+
                                             </div>
+
                                         </div>
 
                                         {/* AI REASON */}
-                                        <div className={`ai-reason ${getSeverityClass(report.severity)}`}>
+                                        <div
+                                            className={`ai-reason ${getSeverityClass(
+                                                report.severity
+                                            )}`}
+                                        >
+
                                             <div className="ai-reason-title">
-                                                <AlertTriangle size={16} /> AI Severity Assessment
+                                                <AlertTriangle
+                                                    size={
+                                                        16
+                                                    }
+                                                />
+
+                                                AI Severity
+                                                Assessment
                                             </div>
-                                            <p>{report.severityReason || "AI-generated severity assessment."}</p>
+
+                                            <p>
+                                                {report.severityReason ||
+                                                    "AI-generated severity assessment."}
+                                            </p>
+
                                         </div>
 
                                         {/* ACTIONS */}
                                         <div className="report-actions">
+
                                             <button
                                                 className="location-button"
-                                                onClick={() => openLocation(report)}
+                                                onClick={() =>
+                                                    openLocation(
+                                                        report
+                                                    )
+                                                }
                                             >
-                                                <Navigation size={18} />
+                                                <Navigation
+                                                    size={
+                                                        18
+                                                    }
+                                                />
+
                                                 View Location
                                             </button>
 
                                             <button
                                                 className="details-button"
-                                                onClick={() => setSelectedReport(report)}
+                                                onClick={() =>
+                                                    setSelectedReport(
+                                                        report
+                                                    )
+                                                }
                                             >
                                                 View Details
                                             </button>
 
                                             <button
                                                 className="collect-button"
-                                                onClick={() => handleMarkCollected(report.id)}
+                                                onClick={() =>
+                                                    handleMarkCollected(
+                                                        report.id
+                                                    )
+                                                }
                                             >
-                                                <CheckCircle size={18} />
+                                                <CheckCircle
+                                                    size={
+                                                        18
+                                                    }
+                                                />
+
                                                 Mark Collected
                                             </button>
+
                                         </div>
 
                                     </article>
-                                );
-                            })}
+                                )
+                            )}
+
                         </div>
                     )}
 
@@ -802,82 +1621,198 @@ function DriverDashboard({ onBack = () => {} }) {
 
             </main>
 
-
-            {/* ==========================================
-                DETAIL MODAL
-            ========================================== */}
-
+            {/* DETAIL MODAL */}
             {selectedReport && (
-                <div className="modal-overlay" onClick={() => setSelectedReport(null)}>
-                    <div className="report-modal" onClick={(event) => event.stopPropagation()}>
+                <div
+                    className="modal-overlay"
+                    onClick={() =>
+                        setSelectedReport(null)
+                    }
+                >
+
+                    <div
+                        className="report-modal"
+                        onClick={(event) =>
+                            event.stopPropagation()
+                        }
+                    >
 
                         <div className="modal-header">
+
                             <div>
-                                <span className={`severity-badge ${getSeverityClass(selectedReport.severity)}`}>
-                                    {selectedReport.severity} Severity
+
+                                <span
+                                    className={`severity-badge ${getSeverityClass(
+                                        selectedReport.severity
+                                    )}`}
+                                >
+                                    {
+                                        selectedReport.severity
+                                    }{" "}
+                                    Severity
                                 </span>
-                                <h2>Report Details</h2>
+
+                                <h2>
+                                    Report Details
+                                </h2>
+
                             </div>
 
-                            <button className="modal-close" onClick={() => setSelectedReport(null)}>
+                            <button
+                                className="modal-close"
+                                onClick={() =>
+                                    setSelectedReport(
+                                        null
+                                    )
+                                }
+                            >
                                 ×
                             </button>
+
                         </div>
 
                         {selectedReport.image && (
-                            <img className="modal-image" src={selectedReport.image} alt="Reported waste" />
+                            <img
+                                className="modal-image"
+                                src={
+                                    selectedReport.image
+                                }
+                                alt="Reported waste"
+                            />
                         )}
 
                         <div className="modal-details">
+
                             <div>
-                                <span>Report ID</span>
-                                <strong>{selectedReport.id}</strong>
+                                <span>
+                                    Report ID
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport.id
+                                    }
+                                </strong>
                             </div>
 
                             <div>
-                                <span>Waste Category</span>
-                                <strong>{selectedReport.category}</strong>
+                                <span>
+                                    Waste Category
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport.category
+                                    }
+                                </strong>
                             </div>
 
                             <div>
-                                <span>AI Confidence</span>
-                                <strong>{Math.round((selectedReport.confidence || 0) * 100)}%</strong>
+                                <span>
+                                    AI Confidence
+                                </span>
+
+                                <strong>
+                                    {Math.round(
+                                        (
+                                            selectedReport.confidence ||
+                                            0
+                                        ) * 100
+                                    )}
+                                    %
+                                </strong>
                             </div>
 
                             <div>
-                                <span>Objects Detected</span>
-                                <strong>{selectedReport.objectCount || 0}</strong>
+                                <span>
+                                    Objects Detected
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport.objectCount ||
+                                        0
+                                    }
+                                </strong>
                             </div>
 
                             <div>
-                                <span>Latitude</span>
-                                <strong>{selectedReport.location?.latitude}</strong>
+                                <span>
+                                    Latitude
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport
+                                            .location
+                                            ?.latitude
+                                    }
+                                </strong>
                             </div>
 
                             <div>
-                                <span>Longitude</span>
-                                <strong>{selectedReport.location?.longitude}</strong>
+                                <span>
+                                    Longitude
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport
+                                            .location
+                                            ?.longitude
+                                    }
+                                </strong>
                             </div>
 
                             <div className="modal-full">
-                                <span>AI Severity Reason</span>
-                                <strong>{selectedReport.severityReason || "No reason available."}</strong>
+                                <span>
+                                    AI Severity Reason
+                                </span>
+
+                                <strong>
+                                    {
+                                        selectedReport.severityReason ||
+                                        "No reason available."
+                                    }
+                                </strong>
                             </div>
+
                         </div>
 
                         <div className="modal-actions">
-                            <button className="location-button" onClick={() => openLocation(selectedReport)}>
-                                <Navigation size={18} />
+
+                            <button
+                                className="location-button"
+                                onClick={() =>
+                                    openLocation(
+                                        selectedReport
+                                    )
+                                }
+                            >
+                                <Navigation
+                                    size={18}
+                                />
                                 Open in Maps
                             </button>
 
-                            <button className="collect-button" onClick={() => handleMarkCollected(selectedReport.id)}>
-                                <CheckCircle size={18} />
+                            <button
+                                className="collect-button"
+                                onClick={() =>
+                                    handleMarkCollected(
+                                        selectedReport.id
+                                    )
+                                }
+                            >
+                                <CheckCircle
+                                    size={18}
+                                />
                                 Mark Collected
                             </button>
+
                         </div>
 
                     </div>
+
                 </div>
             )}
 
