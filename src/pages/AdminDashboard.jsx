@@ -14,6 +14,9 @@ import {
     Compass,
     CheckCheck,
     FileCheck,
+    LayoutDashboard,
+    Map as MapIcon,
+    Users,
 } from "lucide-react";
 
 import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
@@ -30,6 +33,7 @@ function AdminDashboard({ onBack }) {
     const [driverLocations, setDriverLocations] = useState(() => getDriverLocations());
     const [selectedDriverId, setSelectedDriverId] = useState(null);
     const [selectedReport, setSelectedReport] = useState(null);
+    const [mobileTab, setMobileTab] = useState("overview");
 
     // Route state for inspecting a driver's route
     const [inspectedRouteData, setInspectedRouteData] = useState({
@@ -647,6 +651,53 @@ function AdminDashboard({ onBack }) {
                     </section>
                 )}
             </main>
+
+            {/* MOBILE BOTTOM NAVIGATION */}
+            <nav className="mobile-bottom-nav">
+                <button
+                    className={`nav-item ${mobileTab === "overview" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("overview");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                >
+                    <LayoutDashboard size={20} />
+                    <span>Overview</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "map" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("map");
+                        const el = document.querySelector(".admin-map-card");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <MapIcon size={20} />
+                    <span>Map</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "drivers" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("drivers");
+                        const el = document.querySelector(".drivers-panel");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <Truck size={20} />
+                    <span>Drivers ({onlineDriversCount})</span>
+                </button>
+                <button
+                    className={`nav-item ${mobileTab === "verification" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("verification");
+                        const el = document.querySelector(".verification-panel");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <FileCheck size={20} />
+                    <span>Verify</span>
+                </button>
+            </nav>
         </div>
     );
 }

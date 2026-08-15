@@ -158,7 +158,8 @@ function CollectionMap({
     onSelectDriver = () => {},
     onSelectZone = () => {},
     routeCoordinates = [],
-    routeStops = []
+    routeStops = [],
+    height = null,
 }) {
     const defaultCenter = [23.0225, 72.5714];
 
@@ -234,7 +235,7 @@ function CollectionMap({
     };
 
     return (
-        <div style={{ width: "100%", height: "460px", borderRadius: "18px", overflow: "hidden", position: "relative" }}>
+        <div className="collection-map-wrapper" style={{ width: "100%", height: height || "clamp(300px, 45vh, 520px)", borderRadius: "18px", overflow: "hidden", position: "relative" }}>
             <MapContainer
                 center={center}
                 zoom={13}
