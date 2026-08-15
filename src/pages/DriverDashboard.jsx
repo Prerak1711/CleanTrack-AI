@@ -21,6 +21,7 @@ import {
     getAllReports,
     asyncFetchAllReports,
     markReportCollected,
+    asyncMarkReportCollected,
 } from "../utils/reportStorage";
 
 import {
@@ -743,15 +744,8 @@ function DriverDashboard({ onBack = () => { } }) {
         reportId
     ) => {
         try {
-            const updatedReport =
-                await markReportCollected(reportId);
-
-            if (!updatedReport) {
-                alert(
-                    "Could not update this report."
-                );
-                return;
-            }
+            console.log("[COLLECT DEBUG] Driver marked report collected:", reportId);
+            await asyncMarkReportCollected(reportId);
 
             /*
              * Re-fetch from authoritative backend.
@@ -761,12 +755,12 @@ function DriverDashboard({ onBack = () => { } }) {
             setSelectedReport(null);
         } catch (error) {
             console.error(
-                "Failed to mark report collected:",
+                "[COLLECT DEBUG] Failed to mark report collected:",
                 error
             );
 
             alert(
-                "Could not update this report."
+                "Could not update this report. Please check your connection."
             );
         }
     };

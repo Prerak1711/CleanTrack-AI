@@ -1020,6 +1020,7 @@ def save_report_to_supabase_server(report_data: dict):
 
 def update_report_in_supabase_server(report_id: str, updates: dict):
     """Update report record in Supabase PostgreSQL database server-side."""
+    print(f"[COLLECT DEBUG] Supabase PATCH for report {report_id}, payload: {updates}")
     try:
         url = f"{SUPABASE_URL}/rest/v1/reports?id=eq.{urllib.parse.quote(report_id)}"
         body = json.dumps(updates).encode("utf-8")
@@ -1030,14 +1031,16 @@ def update_report_in_supabase_server(report_id: str, updates: dict):
         req.add_header("Prefer", "return=representation")
 
         with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            return data[0] if data else updates
+            raw = resp.read().decode("utf-8")
+            data = json.loads(raw) if raw else []
+            print(f"[COLLECT DEBUG] Supabase PATCH response status {resp.status}: {data}")
+            return data[0] if isinstance(data, list) and len(data) > 0 else (data if data else updates)
     except urllib.error.HTTPError as he:
         error_body = he.read().decode("utf-8")
-        print(f"[REPORT DEBUG] PATCH update Supabase failed with HTTP {he.code}: {error_body}")
+        print(f"[COLLECT DEBUG] Supabase PATCH failed with HTTP {he.code}: {error_body}")
         return None
     except Exception as e:
-        print("[REPORT DEBUG] Server-side Supabase update report exception:", e)
+        print("[COLLECT DEBUG] Supabase PATCH exception:", e)
         return None
 
 
@@ -1438,23 +1441,33 @@ def create_report(report: ReportCreateSchema, request: Request):
 @app.patch("/reports/{report_id}")
 def update_report(report_id: str, updates: ReportUpdateSchema, request: Request):
     """Update report status / verification status in shared database with role authorization."""
+    print(f"[COLLECT DEBUG] Incoming update for report_id={report_id}: {updates.dict(exclude_unset=True)}")
     auth_user = verify_firebase_auth_token(request)
 
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
-               category, confidence, objectCount, detections, severity, severityReason,
-               description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
-        FROM reports WHERE id = ?
-    """, (report_id,))
-    row = cursor.fetchone()
-    if not row:
+    # 1. Fetch from Supabase PostgreSQL first (authoritative shared database)
+    existing = fetch_single_report_from_supabase_server(report_id)
+    if existing:
+        print(f"[COLLECT DEBUG] Existing report found in Supabase: {report_id}")
+    else:
+        # 2. Fallback to local SQLite if Supabase was unavailable or didn't have it
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+                   category, confidence, objectCount, detections, severity, severityReason,
+                   description, userId, reporterName, verificationStatus, status,
+                   cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
+            FROM reports WHERE id = ?
+        """, (report_id,))
+        row = cursor.fetchone()
         conn.close()
-        raise HTTPException(status_code=404, detail="Report not found")
+        if row:
+            existing = row_to_report(row)
+            print(f"[COLLECT DEBUG] Existing report found in SQLite fallback: {report_id}")
 
-    existing = row_to_report(row)
+    if not existing:
+        print(f"[COLLECT DEBUG] Report {report_id} not found in Supabase or SQLite")
+        raise HTTPException(status_code=404, detail="Report not found")
 
     # Security Protection for CleanPoints & Official Verification:
     # Only Municipal / Admin staff can mark a report verified and award CleanPoints!
@@ -1467,19 +1480,19 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
     if is_verification_attempt:
         role = auth_user["role"] if auth_user else (updates.userRole or "").lower()
         if role not in ["admin", "municipal"]:
-            conn.close()
             raise HTTPException(
                 status_code=403,
                 detail="Permission denied: Only municipal staff and admins can verify reports and award CleanPoints."
             )
 
-    new_status = updates.status if updates.status is not None else existing["status"]
-    new_ver_status = updates.verificationStatus if updates.verificationStatus is not None else existing["verificationStatus"]
-    new_verified_at = updates.verifiedAt if updates.verifiedAt is not None else existing["verifiedAt"]
-    new_collected_at = updates.collectedAt if updates.collectedAt is not None else existing["collectedAt"]
+    new_status = updates.status if updates.status is not None else existing.get("status", "reported")
+    new_ver_status = updates.verificationStatus if updates.verificationStatus is not None else existing.get("verificationStatus", "pending")
+    new_verified_at = updates.verifiedAt if updates.verifiedAt is not None else existing.get("verifiedAt")
+    new_collected_at = updates.collectedAt if updates.collectedAt is not None else existing.get("collectedAt")
     new_assigned_driver = updates.assignedDriverId if updates.assignedDriverId is not None else existing.get("assignedDriverId")
-    new_points = updates.cleanPoints if updates.cleanPoints is not None else existing["cleanPoints"]
-    new_awarded = 1 if (updates.pointsAwarded if updates.pointsAwarded is not None else existing["pointsAwarded"]) else 0
+    new_points = updates.cleanPoints if updates.cleanPoints is not None else existing.get("cleanPoints", 0)
+    new_awarded = updates.pointsAwarded if updates.pointsAwarded is not None else existing.get("pointsAwarded", False)
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     # Server-side update in Supabase PostgreSQL
     supabase_updates = {
@@ -1488,34 +1501,64 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
         "verified_at": new_verified_at,
         "collected_at": new_collected_at,
         "assigned_driver_id": new_assigned_driver,
-        "clean_points": new_points,
+        "clean_points": int(new_points or 0),
         "points_awarded": bool(new_awarded),
+        "updated_at": now_iso,
     }
     update_report_in_supabase_server(report_id, supabase_updates)
 
-    cursor.execute("""
-        UPDATE reports SET
-            status = ?,
-            verificationStatus = ?,
-            verifiedAt = ?,
-            collectedAt = ?,
-            cleanPoints = ?,
-            pointsAwarded = ?,
-            assignedDriverId = ?
-        WHERE id = ?
-    """, (new_status, new_ver_status, new_verified_at, new_collected_at, new_points, new_awarded, new_assigned_driver, report_id))
-    conn.commit()
+    # Local SQLite backup (upsert)
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        loc = existing.get("location", {}) if isinstance(existing.get("location"), dict) else {}
+        cursor.execute("""
+            INSERT OR REPLACE INTO reports (
+                id, createdAt, image, imageName, latitude, longitude, accuracy,
+                category, confidence, objectCount, detections, severity, severityReason,
+                description, userId, reporterName, verificationStatus, status,
+                cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            existing["id"],
+            existing.get("createdAt") or now_iso,
+            existing.get("image"),
+            existing.get("imageName") or "waste_photo.jpg",
+            loc.get("latitude", 0.0),
+            loc.get("longitude", 0.0),
+            loc.get("accuracy"),
+            existing.get("category", "Unknown"),
+            existing.get("confidence", 0.0),
+            existing.get("objectCount", 0),
+            json.dumps(existing.get("detections") or []),
+            existing.get("severity", "Low"),
+            existing.get("severityReason", ""),
+            existing.get("description", ""),
+            existing.get("userId", ""),
+            existing.get("reporterName", "Citizen User"),
+            new_ver_status,
+            new_status,
+            int(new_points or 0),
+            1 if new_awarded else 0,
+            new_verified_at,
+            new_collected_at,
+            new_assigned_driver,
+        ))
+        conn.commit()
+        conn.close()
+    except Exception as sql_err:
+        print("[COLLECT DEBUG] SQLite backup update warning:", sql_err)
 
-    cursor.execute("""
-        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
-               category, confidence, objectCount, detections, severity, severityReason,
-               description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
-        FROM reports WHERE id = ?
-    """, (report_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return row_to_report(row)
+    return {
+        **existing,
+        "status": new_status,
+        "verificationStatus": new_ver_status,
+        "verifiedAt": new_verified_at,
+        "collectedAt": new_collected_at,
+        "assignedDriverId": new_assigned_driver,
+        "cleanPoints": int(new_points or 0),
+        "pointsAwarded": bool(new_awarded),
+    }
 
 
 # =========================================================

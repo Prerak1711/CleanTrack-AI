@@ -291,6 +291,33 @@ export function markReportCollected(reportId) {
     );
 }
 
+/**
+ * Authoritatively mark a report as collected (Driver collection)
+ * Awaits the backend PATCH /reports/:id update.
+ */
+export async function asyncMarkReportCollected(reportId) {
+    const collectedAt = new Date().toISOString();
+    const updates = {
+        status: "collected",
+        collectedAt,
+    };
+
+    // Optimistic local update
+    updateReport(reportId, updates);
+
+    // Authoritative backend update
+    try {
+        const remoteRes = await updateReportApi(reportId, updates);
+        if (remoteRes) {
+            console.log("[COLLECT DEBUG] Report marked collected on backend:", reportId);
+        }
+        return remoteRes || true;
+    } catch (err) {
+        console.error("[COLLECT DEBUG] asyncMarkReportCollected backend error:", err);
+        throw err;
+    }
+}
+
 
 /**
  * Officially Verify a report (Municipal / Admin verification)
