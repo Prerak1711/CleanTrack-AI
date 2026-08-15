@@ -797,6 +797,42 @@ def upload_image_to_supabase_server(report_id: str, base64_image: str, filename:
         return None
 
 
+import math
+
+
+def safe_float(val, default=0.0):
+    if val is None or val == "":
+        return default
+    try:
+        f = float(val)
+        return default if math.isnan(f) or math.isinf(f) else f
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_int(val, default=0):
+    if val is None or val == "":
+        return default
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_json_detections(val):
+    if not val:
+        return []
+    if isinstance(val, list):
+        return val
+    if isinstance(val, str):
+        try:
+            parsed = json.loads(val)
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []
+    return []
+
+
 def fetch_reports_from_supabase_server():
     """Fetch all reports directly from Supabase PostgreSQL server-side using service credentials."""
     try:
@@ -808,36 +844,39 @@ def fetch_reports_from_supabase_server():
 
         with urllib.request.urlopen(req) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            if isinstance(data, list) and len(data) > 0:
+            if isinstance(data, list):
                 formatted = []
                 for row in data:
-                    formatted.append({
-                        "id": row.get("id"),
-                        "createdAt": row.get("created_at") or row.get("createdAt"),
-                        "image": row.get("image_url") or row.get("image"),
-                        "imageName": row.get("image_name") or row.get("imageName") or "waste_photo.jpg",
-                        "location": {
-                            "latitude": float(row.get("latitude") or 0),
-                            "longitude": float(row.get("longitude") or 0),
-                            "accuracy": float(row.get("accuracy")) if row.get("accuracy") is not None else None,
-                        },
-                        "category": row.get("category", "Unknown"),
-                        "confidence": float(row.get("confidence") or 0),
-                        "objectCount": int(row.get("object_count") or row.get("objectCount") or 0),
-                        "detections": json.loads(row["detections"]) if isinstance(row.get("detections"), str) else (row.get("detections") or []),
-                        "severity": row.get("severity", "Low"),
-                        "severityReason": row.get("severity_reason") or row.get("severityReason") or "",
-                        "description": row.get("description", ""),
-                        "userId": row.get("user_id") or row.get("userId"),
-                        "reporterName": row.get("reporter_name") or row.get("reporterName") or "Citizen User",
-                        "assignedDriverId": row.get("assigned_driver_id") or row.get("assignedDriverId") or None,
-                        "verificationStatus": row.get("verification_status") or row.get("verificationStatus") or "pending",
-                        "status": row.get("status", "reported"),
-                        "cleanPoints": int(row.get("clean_points") or row.get("cleanPoints") or 0),
-                        "pointsAwarded": bool(row.get("points_awarded") or row.get("pointsAwarded")),
-                        "verifiedAt": row.get("verified_at") or row.get("verifiedAt"),
-                        "collectedAt": row.get("collected_at") or row.get("collectedAt"),
-                    })
+                    try:
+                        formatted.append({
+                            "id": str(row.get("id") or ""),
+                            "createdAt": str(row.get("created_at") or row.get("createdAt") or ""),
+                            "image": row.get("image_url") or row.get("image") or None,
+                            "imageName": str(row.get("image_name") or row.get("imageName") or "waste_photo.jpg"),
+                            "location": {
+                                "latitude": safe_float(row.get("latitude")),
+                                "longitude": safe_float(row.get("longitude")),
+                                "accuracy": safe_float(row.get("accuracy"), None) if row.get("accuracy") is not None else None,
+                            },
+                            "category": str(row.get("category") or "Unknown"),
+                            "confidence": safe_float(row.get("confidence")),
+                            "objectCount": safe_int(row.get("object_count") or row.get("objectCount")),
+                            "detections": safe_json_detections(row.get("detections")),
+                            "severity": str(row.get("severity") or "Low"),
+                            "severityReason": str(row.get("severity_reason") or row.get("severityReason") or ""),
+                            "description": str(row.get("description") or ""),
+                            "userId": str(row.get("user_id") or row.get("userId") or ""),
+                            "reporterName": str(row.get("reporter_name") or row.get("reporterName") or "Citizen User"),
+                            "assignedDriverId": str(row.get("assigned_driver_id") or row.get("assignedDriverId")) if (row.get("assigned_driver_id") or row.get("assignedDriverId")) else None,
+                            "verificationStatus": str(row.get("verification_status") or row.get("verificationStatus") or "pending"),
+                            "status": str(row.get("status") or "reported"),
+                            "cleanPoints": safe_int(row.get("clean_points") or row.get("cleanPoints")),
+                            "pointsAwarded": bool(row.get("points_awarded") or row.get("pointsAwarded")),
+                            "verifiedAt": row.get("verified_at") or row.get("verifiedAt") or None,
+                            "collectedAt": row.get("collected_at") or row.get("collectedAt") or None,
+                        })
+                    except Exception as row_err:
+                        print("Error formatting single Supabase report row:", row_err)
                 return formatted
     except Exception as e:
         print("Server-side Supabase fetch reports warning:", e)
@@ -956,6 +995,52 @@ def row_to_report(row):
     }
 
 
+def fetch_single_report_from_supabase_server(report_id: str):
+    """Fetch a single report by ID directly from Supabase PostgreSQL server-side using service credentials."""
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/reports?id=eq.{urllib.parse.quote(report_id)}&select=*"
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, list) and len(data) > 0:
+                row = data[0]
+                return {
+                    "id": str(row.get("id") or ""),
+                    "createdAt": str(row.get("created_at") or row.get("createdAt") or ""),
+                    "image": row.get("image_url") or row.get("image") or None,
+                    "imageName": str(row.get("image_name") or row.get("imageName") or "waste_photo.jpg"),
+                    "location": {
+                        "latitude": safe_float(row.get("latitude")),
+                        "longitude": safe_float(row.get("longitude")),
+                        "accuracy": safe_float(row.get("accuracy"), None) if row.get("accuracy") is not None else None,
+                    },
+                    "category": str(row.get("category") or "Unknown"),
+                    "confidence": safe_float(row.get("confidence")),
+                    "objectCount": safe_int(row.get("object_count") or row.get("objectCount")),
+                    "detections": safe_json_detections(row.get("detections")),
+                    "severity": str(row.get("severity") or "Low"),
+                    "severityReason": str(row.get("severity_reason") or row.get("severityReason") or ""),
+                    "description": str(row.get("description") or ""),
+                    "userId": str(row.get("user_id") or row.get("userId") or ""),
+                    "reporterName": str(row.get("reporter_name") or row.get("reporterName") or "Citizen User"),
+                    "assignedDriverId": str(row.get("assigned_driver_id") or row.get("assignedDriverId")) if (row.get("assigned_driver_id") or row.get("assignedDriverId")) else None,
+                    "verificationStatus": str(row.get("verification_status") or row.get("verificationStatus") or "pending"),
+                    "status": str(row.get("status") or "reported"),
+                    "cleanPoints": safe_int(row.get("clean_points") or row.get("cleanPoints")),
+                    "pointsAwarded": bool(row.get("points_awarded") or row.get("pointsAwarded")),
+                    "verifiedAt": row.get("verified_at") or row.get("verifiedAt") or None,
+                    "collectedAt": row.get("collected_at") or row.get("collectedAt") or None,
+                }
+    except Exception as e:
+        print("Server-side Supabase fetch single report warning:", e)
+        return None
+    return None
+
+
 # =========================================================
 # SHARED REPORT STORAGE API ENDPOINTS
 # =========================================================
@@ -964,7 +1049,7 @@ def row_to_report(row):
 def get_all_reports():
     """Retrieve all reports from shared Supabase database (with SQLite fallback)."""
     supabase_reports = fetch_reports_from_supabase_server()
-    if supabase_reports is not None and len(supabase_reports) > 0:
+    if supabase_reports is not None:
         return supabase_reports
 
     conn = sqlite3.connect(DB_PATH)
@@ -983,14 +1068,18 @@ def get_all_reports():
 
 @app.get("/reports/{report_id}")
 def get_report_by_id(report_id: str):
-    """Retrieve a single report by ID."""
+    """Retrieve a single report by ID from shared Supabase database (with SQLite fallback)."""
+    supabase_report = fetch_single_report_from_supabase_server(report_id)
+    if supabase_report is not None:
+        return supabase_report
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("""
         SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
                category, confidence, objectCount, detections, severity, severityReason,
                description, userId, reporterName, verificationStatus, status,
-               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt, assignedDriverId
         FROM reports WHERE id = ?
     """, (report_id,))
     row = cursor.fetchone()

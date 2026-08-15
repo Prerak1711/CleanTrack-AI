@@ -64,13 +64,27 @@ export async function asyncFetchAllReports() {
     try {
         const remoteReports = await fetchReportsApi();
         if (Array.isArray(remoteReports)) {
+            const localReports = getAllReports();
+            const remoteMap = new Map(remoteReports.map((r) => [r.id, r]));
+            const merged = [...remoteReports];
+
+            // Preserve locally created reports if created within the last 15 minutes and not yet returned by backend
+            for (const local of localReports) {
+                if (local && local.id && !remoteMap.has(local.id)) {
+                    const ageMs = Date.now() - new Date(local.createdAt || 0).getTime();
+                    if (ageMs < 15 * 60 * 1000) {
+                        merged.push(local);
+                    }
+                }
+            }
+
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteReports));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
                 notifyStorageChange();
             } catch (err) {
                 console.warn("Failed to cache remote reports locally:", err);
             }
-            return remoteReports;
+            return merged;
         }
     } catch (err) {
         console.warn("Async fetch reports error:", err);

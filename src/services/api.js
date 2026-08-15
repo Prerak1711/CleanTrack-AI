@@ -364,31 +364,25 @@ export async function analyzeWaste(
 }
 
 
-import {
-    fetchReportsFromSupabase,
-    isSupabaseConfigured,
-} from "./supabase";
-
 // =========================================================
 // RENDER & SUPABASE SHARED REPORT STORAGE API
 // =========================================================
 
 /**
- * Fetch all waste reports from shared database.
+ * Fetch all waste reports from shared backend database.
+ * Authoritative read path: GET /reports via Render FastAPI backend.
+ * Render backend uses SUPABASE_SERVICE_ROLE_KEY to query Supabase PostgreSQL.
  */
 export async function fetchReportsApi() {
-    if (isSupabaseConfigured) {
-        const supabaseReports = await fetchReportsFromSupabase();
-        if (Array.isArray(supabaseReports)) {
-            return supabaseReports;
-        }
-    }
     try {
         const response = await apiClient.get("/reports");
-        return response.data;
+        if (Array.isArray(response.data)) {
+            return response.data;
+        }
+        throw new Error("Backend GET /reports response is not a valid array.");
     } catch (error) {
-        console.warn("Backend reports fetch warning:", error?.message || error);
-        return [];
+        console.error("Fetch reports API failed:", error?.response?.data || error?.message || error);
+        throw error;
     }
 }
 
