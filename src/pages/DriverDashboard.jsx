@@ -26,6 +26,8 @@ import {
 import {
     saveDriverLocation,
     getDriverStatus,
+    asyncUpdateDriverLocation,
+    asyncSetDriverOffline,
 } from "../utils/driverLocationStorage";
 
 import CollectionMap from "../components/CollectionMap";
@@ -46,6 +48,12 @@ function DriverDashboard({ onBack = () => { } }) {
         currentUser?.uid ||
         currentUser?.email ||
         "driver-1";
+
+    const driverName =
+        currentUser?.displayName ||
+        currentUser?.name ||
+        currentUser?.email?.split("@")[0] ||
+        "Driver";
 
     /*
      * ============================================================
@@ -288,7 +296,7 @@ function DriverDashboard({ onBack = () => { } }) {
 
     /*
      * ============================================================
-     * LIVE GPS TRACKING
+     * LIVE GPS TRACKING & HEARTBEAT BROADCAST
      * ============================================================
      */
     useEffect(() => {
@@ -303,19 +311,32 @@ function DriverDashboard({ onBack = () => { } }) {
         setIsLocating(true);
         setGpsError(null);
 
+        let latestLoc = null;
+
+        const broadcastLocation = (coords) => {
+            const newLocation = {
+                driverId,
+                driverName,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                accuracy: coords.accuracy || null,
+                heading: coords.heading || null,
+                speed: coords.speed || null,
+                updatedAt: new Date().toISOString(),
+                isOnline: true,
+            };
+
+            latestLoc = newLocation;
+            setDriverLocation(newLocation);
+            setIsLocating(false);
+
+            // Authoritatively update backend and local storage
+            asyncUpdateDriverLocation(driverId, newLocation);
+        };
+
         const watchId = navigator.geolocation.watchPosition(
             (position) => {
-                const newLocation = {
-                    driverId,
-                    latitude: position.coords.latitude,
-                    longitude: position.coords.longitude,
-                    updatedAt: new Date().toISOString(),
-                };
-
-                setDriverLocation(newLocation);
-                setIsLocating(false);
-
-                saveDriverLocation(driverId, newLocation);
+                broadcastLocation(position.coords);
             },
             (error) => {
                 console.warn(
@@ -336,10 +357,23 @@ function DriverDashboard({ onBack = () => { } }) {
             }
         );
 
+        // Heartbeat timer: every 15s sends latest presence to backend
+        const heartbeatInterval = setInterval(() => {
+            if (latestLoc) {
+                asyncUpdateDriverLocation(driverId, {
+                    ...latestLoc,
+                    updatedAt: new Date().toISOString(),
+                    isOnline: true,
+                });
+            }
+        }, 15000);
+
         return () => {
             navigator.geolocation.clearWatch(watchId);
+            clearInterval(heartbeatInterval);
+            asyncSetDriverOffline(driverId);
         };
-    }, [driverId]);
+    }, [driverId, driverName]);
 
     /*
      * ============================================================

@@ -416,9 +416,54 @@ export async function updateReportApi(reportId, updates) {
     }
 }
 
+/**
+ * Update driver's live GPS location and heartbeat on the backend.
+ * Endpoint: PUT /drivers/:driverId/location
+ */
+export async function updateDriverLocationApi(driverId, locationData) {
+    try {
+        const response = await apiClient.put(`/drivers/${encodeURIComponent(driverId)}/location`, locationData);
+        return response.data;
+    } catch (error) {
+        console.warn("Update driver location API warning:", error?.response?.data || error?.message || error);
+        throw error;
+    }
+}
+
+/**
+ * Fetch all active/online drivers who sent a heartbeat within the last 60 seconds.
+ * Endpoint: GET /drivers/active
+ */
+export async function fetchActiveDriversApi() {
+    try {
+        const response = await apiClient.get("/drivers/active");
+        if (Array.isArray(response.data)) {
+            return response.data;
+        }
+        throw new Error("Backend GET /drivers/active response is not an array.");
+    } catch (error) {
+        console.warn("Fetch active drivers API warning:", error?.response?.data || error?.message || error);
+        throw error;
+    }
+}
+
+/**
+ * Explicitly mark a driver as offline upon logout or session close.
+ * Endpoint: POST /drivers/:driverId/offline
+ */
+export async function setDriverOfflineApi(driverId) {
+    try {
+        const response = await apiClient.post(`/drivers/${encodeURIComponent(driverId)}/offline`);
+        return response.data;
+    } catch (error) {
+        console.warn("Set driver offline API warning:", error?.response?.data || error?.message || error);
+        return null;
+    }
+}
+
 
 // =========================================================
 // DEFAULT AXIOS CLIENT
 // =========================================================
 
-export default apiClient;
+export default apiClient;

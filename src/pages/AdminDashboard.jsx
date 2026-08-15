@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
-import { getDriverLocations, getDriverStatus } from "../utils/driverLocationStorage";
+import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
 import CollectionMap from "../components/CollectionMap";
 import "./AdminDashboard.css";
 
@@ -45,37 +45,71 @@ function AdminDashboard({ onBack }) {
     // LIVE PERIODIC, REALTIME & EVENT SYNC (Supabase Realtime + Periodic + Window Events)
     // --------------------------------------------------
     useEffect(() => {
+        let isMounted = true;
+
         const syncData = async () => {
-            const latestReports = await asyncFetchAllReports();
-            setReports(latestReports);
-            setDriverLocations(getDriverLocations());
+            try {
+                const latestReports = await asyncFetchAllReports();
+                if (isMounted && Array.isArray(latestReports)) {
+                    setReports(latestReports);
+                }
+            } catch (err) {
+                console.warn("Admin reports sync notice:", err?.message || err);
+            }
+
+            try {
+                const activeDrivers = await asyncFetchActiveDrivers();
+                if (isMounted && Array.isArray(activeDrivers)) {
+                    setDriverLocations(activeDrivers);
+                }
+            } catch (err) {
+                console.warn("Admin drivers sync notice:", err?.message || err);
+            }
         };
 
         syncData();
         window.addEventListener("storage", syncData);
         window.addEventListener("cleantrack_reports_updated", syncData);
+        window.addEventListener("cleantrack_driver_location_updated", syncData);
 
         let realtimeChannel = null;
         if (supabase) {
-            realtimeChannel = supabase
-                .channel("admin-reports-changes")
-                .on(
-                    "postgres_changes",
-                    { event: "*", schema: "public", table: "reports" },
-                    () => {
-                        syncData();
-                    }
-                )
-                .subscribe();
+            try {
+                realtimeChannel = supabase
+                    .channel("admin-fleet-changes")
+                    .on(
+                        "postgres_changes",
+                        { event: "*", schema: "public", table: "reports" },
+                        () => {
+                            syncData();
+                        }
+                    )
+                    .on(
+                        "postgres_changes",
+                        { event: "*", schema: "public", table: "driver_locations" },
+                        () => {
+                            syncData();
+                        }
+                    )
+                    .subscribe();
+            } catch (e) {
+                console.warn("Admin realtime subscription notice:", e);
+            }
         }
 
-        const intervalId = setInterval(syncData, 5000);
+        const intervalId = setInterval(syncData, 10000);
 
         return () => {
+            isMounted = false;
             window.removeEventListener("storage", syncData);
             window.removeEventListener("cleantrack_reports_updated", syncData);
+            window.removeEventListener("cleantrack_driver_location_updated", syncData);
             if (realtimeChannel && supabase) {
-                supabase.removeChannel(realtimeChannel);
+                try {
+                    supabase.removeChannel(realtimeChannel);
+                } catch {
+                    // Ignore
+                }
             }
             clearInterval(intervalId);
         };
@@ -274,9 +308,15 @@ function AdminDashboard({ onBack }) {
                 <div className="admin-header-right">
                     <button
                         className="refresh-button"
-                        onClick={() => {
-                            setReports(getAllReports());
-                            setDriverLocations(getDriverLocations());
+                        onClick={async () => {
+                            try {
+                                const latestReports = await asyncFetchAllReports();
+                                if (Array.isArray(latestReports)) setReports(latestReports);
+                            } catch { /* retain current */ }
+                            try {
+                                const activeDrivers = await asyncFetchActiveDrivers();
+                                if (Array.isArray(activeDrivers)) setDriverLocations(activeDrivers);
+                            } catch { /* retain current */ }
                         }}
                         title="Refresh fleet data"
                     >

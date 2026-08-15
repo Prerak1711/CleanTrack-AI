@@ -54,6 +54,20 @@ def init_db():
             assignedDriverId TEXT
         )
     """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS driver_locations (
+            driver_id TEXT PRIMARY KEY,
+            driver_name TEXT,
+            latitude REAL,
+            longitude REAL,
+            accuracy REAL,
+            heading REAL,
+            speed REAL,
+            last_seen TEXT,
+            is_online INTEGER,
+            updated_at TEXT
+        )
+    """)
     conn.commit()
     try:
         cursor.execute("ALTER TABLE reports ADD COLUMN assignedDriverId TEXT")
@@ -760,6 +774,11 @@ MUNICIPAL_ADMIN_EMAILS = {
 # HTTP timeout (seconds) used for all external network calls in this backend
 _HTTP_TIMEOUT = 15
 
+# Startup diagnostic log for Supabase configuration
+_key_is_service_role = len(SUPABASE_KEY) > 100 or "service" in SUPABASE_KEY.lower()
+print(f"[REPORT DEBUG] Backend initialized with SUPABASE_URL: {SUPABASE_URL}")
+print(f"[REPORT DEBUG] SUPABASE_KEY type: {'service_role' if _key_is_service_role else 'anon/publishable (WARNING: RLS may block operations without service_role key)'} (prefix: {SUPABASE_KEY[:10]}...)")
+
 
 def verify_firebase_auth_token(request: Request):
     """Verify Firebase ID token sent in Authorization Bearer header against Google Auth API."""
@@ -921,8 +940,13 @@ def fetch_reports_from_supabase_server():
         req.add_header("apikey", SUPABASE_KEY)
         req.add_header("Content-Type", "application/json")
 
-        with urllib.request.urlopen(req) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            status_code = resp.status
+            raw_body = resp.read().decode("utf-8")
+            data = json.loads(raw_body)
+            rows_count = len(data) if isinstance(data, list) else 0
+            print(f"[REPORT DEBUG] GET Supabase status: {status_code}, rows returned: {rows_count}")
+
             if isinstance(data, list):
                 formatted = []
                 for row in data:
@@ -955,16 +979,22 @@ def fetch_reports_from_supabase_server():
                             "collectedAt": row.get("collected_at") or row.get("collectedAt") or None,
                         })
                     except Exception as row_err:
-                        print("Error formatting single Supabase report row:", row_err)
+                        print("[REPORT DEBUG] Error formatting single Supabase report row:", row_err)
                 return formatted
+    except urllib.error.HTTPError as he:
+        error_body = he.read().decode("utf-8")
+        print(f"[REPORT DEBUG] GET Supabase failed with HTTP {he.code}: {error_body}")
+        return None
     except Exception as e:
-        print("Server-side Supabase fetch reports warning:", e)
+        print("[REPORT DEBUG] Server-side Supabase fetch reports exception:", e)
         return None
     return None
 
 
 def save_report_to_supabase_server(report_data: dict):
     """Insert report record into Supabase PostgreSQL database server-side."""
+    print(f"[REPORT DEBUG] POST inserting to Supabase URL: {SUPABASE_URL}/rest/v1/reports")
+    print(f"[REPORT DEBUG] POST payload report ID: {report_data.get('id')}")
     try:
         url = f"{SUPABASE_URL}/rest/v1/reports"
         body = json.dumps([report_data]).encode("utf-8")
@@ -976,9 +1006,15 @@ def save_report_to_supabase_server(report_data: dict):
 
         with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+            print(f"[REPORT DEBUG] POST insert status: {resp.status}")
+            print(f"[REPORT DEBUG] POST inserted report ID: {report_data.get('id')}")
             return data[0] if data else report_data
+    except urllib.error.HTTPError as he:
+        error_body = he.read().decode("utf-8")
+        print(f"[REPORT DEBUG] POST insert FAILED with HTTP {he.code}: {error_body}")
+        return None
     except Exception as e:
-        print("Server-side Supabase insert report warning:", e)
+        print(f"[REPORT DEBUG] POST insert Exception: {e}")
         return None
 
 
@@ -993,12 +1029,97 @@ def update_report_in_supabase_server(report_id: str, updates: dict):
         req.add_header("Content-Type", "application/json")
         req.add_header("Prefer", "return=representation")
 
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return data[0] if data else updates
-    except Exception as e:
-        print("Server-side Supabase update report warning:", e)
+    except urllib.error.HTTPError as he:
+        error_body = he.read().decode("utf-8")
+        print(f"[REPORT DEBUG] PATCH update Supabase failed with HTTP {he.code}: {error_body}")
         return None
+    except Exception as e:
+        print("[REPORT DEBUG] Server-side Supabase update report exception:", e)
+        return None
+
+
+def save_driver_location_to_supabase_server(driver_id: str, location_data: dict):
+    """Upsert driver location record into Supabase driver_locations table server-side."""
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/driver_locations"
+        body = json.dumps([location_data]).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="POST")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Prefer", "resolution=merge-duplicates,return=representation")
+
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            print(f"[DRIVER DEBUG] Location updated in Supabase for driver {driver_id}: status {resp.status}")
+            return data[0] if data else location_data
+    except Exception as e:
+        print(f"[DRIVER DEBUG] Supabase save driver location warning: {e}")
+        return None
+
+
+def fetch_active_drivers_from_supabase_server(heartbeat_timeout_seconds: int = 60):
+    """Fetch all active drivers (is_online=true and last_seen recent) from Supabase."""
+    try:
+        cutoff_dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=heartbeat_timeout_seconds)
+        cutoff_iso = cutoff_dt.isoformat()
+
+        url = f"{SUPABASE_URL}/rest/v1/driver_locations?is_online=eq.true&last_seen=gte.{urllib.parse.quote(cutoff_iso)}&order=last_seen.desc"
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, list):
+                active_drivers = []
+                for row in data:
+                    active_drivers.append({
+                        "driverId": str(row.get("driver_id") or ""),
+                        "driverName": str(row.get("driver_name") or "Driver"),
+                        "latitude": safe_float(row.get("latitude")),
+                        "longitude": safe_float(row.get("longitude")),
+                        "accuracy": safe_float(row.get("accuracy"), None) if row.get("accuracy") is not None else None,
+                        "heading": safe_float(row.get("heading"), None) if row.get("heading") is not None else None,
+                        "speed": safe_float(row.get("speed"), None) if row.get("speed") is not None else None,
+                        "lastSeen": str(row.get("last_seen") or row.get("updated_at") or ""),
+                        "updatedAt": str(row.get("updated_at") or row.get("last_seen") or ""),
+                        "isOnline": bool(row.get("is_online")),
+                        "status": "Online",
+                    })
+                print(f"[DRIVER DEBUG] GET /drivers/active returning {len(active_drivers)} active drivers from Supabase")
+                return active_drivers
+    except Exception as e:
+        print(f"[DRIVER DEBUG] Supabase fetch active drivers warning: {e}")
+        return None
+    return None
+
+
+def set_driver_offline_in_supabase_server(driver_id: str):
+    """Mark a driver offline in Supabase."""
+    try:
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        url = f"{SUPABASE_URL}/rest/v1/driver_locations?driver_id=eq.{urllib.parse.quote(driver_id)}"
+        body = json.dumps({
+            "is_online": False,
+            "updated_at": now_iso
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="PATCH")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Prefer", "return=representation")
+
+        with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            print(f"[DRIVER DEBUG] Driver {driver_id} set offline in Supabase")
+            return True
+    except Exception as e:
+        print(f"[DRIVER DEBUG] Supabase set driver offline warning: {e}")
+        return False
 
 
 # =========================================================
@@ -1129,8 +1250,10 @@ def get_all_reports():
     """Retrieve all reports from shared Supabase database (with SQLite fallback)."""
     supabase_reports = fetch_reports_from_supabase_server()
     if supabase_reports is not None:
+        print(f"[REPORT DEBUG] GET returning reports: {len(supabase_reports)} from Supabase")
         return supabase_reports
 
+    print("[REPORT DEBUG] GET Supabase returned None (failed). Checking SQLite fallback...")
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("""
@@ -1142,7 +1265,9 @@ def get_all_reports():
     """)
     rows = cursor.fetchall()
     conn.close()
-    return [row_to_report(row) for row in rows]
+    local_reports = [row_to_report(row) for row in rows]
+    print(f"[REPORT DEBUG] GET returning reports: {len(local_reports)} from SQLite fallback")
+    return local_reports
 
 
 @app.get("/reports/{report_id}")
@@ -1391,3 +1516,141 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
     row = cursor.fetchone()
     conn.close()
     return row_to_report(row)
+
+
+# =========================================================
+# DRIVER PRESENCE & LIVE GPS TRACKING ENDPOINTS
+# =========================================================
+
+class DriverLocationSchema(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy: Optional[float] = None
+    heading: Optional[float] = None
+    speed: Optional[float] = None
+    driverName: Optional[str] = "Driver"
+    isOnline: Optional[bool] = True
+
+
+@app.put("/drivers/{driver_id}/location")
+def update_driver_location(driver_id: str, payload: DriverLocationSchema, request: Request):
+    """Update driver's live GPS coordinates and heartbeat."""
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    supabase_data = {
+        "driver_id": driver_id,
+        "driver_name": payload.driverName or "Driver",
+        "latitude": float(payload.latitude),
+        "longitude": float(payload.longitude),
+        "accuracy": float(payload.accuracy) if payload.accuracy is not None else None,
+        "heading": float(payload.heading) if payload.heading is not None else None,
+        "speed": float(payload.speed) if payload.speed is not None else None,
+        "last_seen": now_iso,
+        "is_online": bool(payload.isOnline if payload.isOnline is not None else True),
+        "updated_at": now_iso,
+    }
+    save_driver_location_to_supabase_server(driver_id, supabase_data)
+
+    # Local SQLite backup
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT OR REPLACE INTO driver_locations (
+                driver_id, driver_name, latitude, longitude, accuracy,
+                heading, speed, last_seen, is_online, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            driver_id,
+            payload.driverName or "Driver",
+            payload.latitude,
+            payload.longitude,
+            payload.accuracy,
+            payload.heading,
+            payload.speed,
+            now_iso,
+            1 if payload.isOnline else 0,
+            now_iso,
+        ))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[DRIVER DEBUG] SQLite driver location update error: {e}")
+
+    return {
+        "driverId": driver_id,
+        "driverName": payload.driverName or "Driver",
+        "latitude": payload.latitude,
+        "longitude": payload.longitude,
+        "accuracy": payload.accuracy,
+        "heading": payload.heading,
+        "speed": payload.speed,
+        "lastSeen": now_iso,
+        "updatedAt": now_iso,
+        "isOnline": bool(payload.isOnline if payload.isOnline is not None else True),
+        "status": "Online" if (payload.isOnline is not False) else "Offline",
+    }
+
+
+@app.get("/drivers/active")
+def get_active_drivers():
+    """Retrieve all active/online drivers who sent a heartbeat within the last 60 seconds."""
+    active_drivers = fetch_active_drivers_from_supabase_server(heartbeat_timeout_seconds=60)
+    if active_drivers is not None:
+        return active_drivers
+
+    # SQLite fallback
+    try:
+        cutoff_dt = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)
+        cutoff_iso = cutoff_dt.isoformat()
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT driver_id, driver_name, latitude, longitude, accuracy,
+                   heading, speed, last_seen, is_online, updated_at
+            FROM driver_locations
+            WHERE is_online = 1 AND last_seen >= ?
+            ORDER BY last_seen DESC
+        """, (cutoff_iso,))
+        rows = cursor.fetchall()
+        conn.close()
+        return [
+            {
+                "driverId": r[0],
+                "driverName": r[1] or "Driver",
+                "latitude": r[2],
+                "longitude": r[3],
+                "accuracy": r[4],
+                "heading": r[5],
+                "speed": r[6],
+                "lastSeen": r[7],
+                "updatedAt": r[9],
+                "isOnline": bool(r[8]),
+                "status": "Online",
+            }
+            for r in rows
+        ]
+    except Exception as e:
+        print(f"[DRIVER DEBUG] SQLite active drivers query error: {e}")
+        return []
+
+
+@app.post("/drivers/{driver_id}/offline")
+def set_driver_offline(driver_id: str):
+    """Explicitly mark a driver as offline upon logout or session end."""
+    set_driver_offline_in_supabase_server(driver_id)
+    try:
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE driver_locations
+            SET is_online = 0, updated_at = ?
+            WHERE driver_id = ?
+        """, (now_iso, driver_id))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[DRIVER DEBUG] SQLite set offline error: {e}")
+
+    return {"status": "success", "driverId": driver_id, "isOnline": False}

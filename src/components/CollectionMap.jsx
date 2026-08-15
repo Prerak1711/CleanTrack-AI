@@ -319,7 +319,7 @@ function CollectionMap({
                                 <div style={{ textAlign: "left", width: "210px", fontFamily: "sans-serif" }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                                         <strong style={{ fontSize: "14px", color: "#166534" }}>
-                                            🚛 {driver.driverId}
+                                            🚛 {driver.driverName ? `${driver.driverName} (${driver.driverId.length > 10 ? driver.driverId.slice(0, 8) + '...' : driver.driverId})` : driver.driverId}
                                         </strong>
                                         <span style={{
                                             fontSize: "11px",
