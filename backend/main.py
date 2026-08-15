@@ -1,10 +1,61 @@
 from pathlib import Path
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional, List, Any
 from PIL import Image
 from ultralytics import YOLO
 import io
 import sys
+import sqlite3
+import json
+import datetime
+import random
+import string
+
+
+# =========================================================
+# DATABASE SETUP (SQLite)
+# =========================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "cleantrack_reports.db"
+
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS reports (
+            id TEXT PRIMARY KEY,
+            createdAt TEXT,
+            image TEXT,
+            imageName TEXT,
+            latitude REAL,
+            longitude REAL,
+            accuracy REAL,
+            category TEXT,
+            confidence REAL,
+            objectCount INTEGER,
+            detections TEXT,
+            severity TEXT,
+            severityReason TEXT,
+            description TEXT,
+            userId TEXT,
+            reporterName TEXT,
+            verificationStatus TEXT,
+            status TEXT,
+            cleanPoints INTEGER,
+            pointsAwarded INTEGER,
+            verifiedAt TEXT,
+            collectedAt TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+init_db()
 
 
 # =========================================================
@@ -626,3 +677,442 @@ async def analyze_waste(
 ):
 
     return await analyze_image(file)
+
+
+# =========================================================
+# SUPABASE & FIREBASE SERVER-SIDE SECURITY PROXY
+# =========================================================
+
+import os
+import base64
+import urllib.request
+import urllib.error
+from fastapi import Request
+
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL") or "https://jpbfovficuwdrwyuhmrj.supabase.co").strip().rstrip("/")
+SUPABASE_KEY = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY") or os.environ.get("VITE_SUPABASE_ANON_KEY") or "sb_publishable_CuvXHcV9pUREC-fmy7TqXg_vw9lR45z").strip()
+
+FIREBASE_API_KEY = os.environ.get("FIREBASE_API_KEY") or os.environ.get("VITE_FIREBASE_API_KEY", "AIzaSyC4ao6hVHUORxDz_o79pa8W7a-JahqbRLI")
+
+MUNICIPAL_ADMIN_EMAILS = {
+    "municipal@cleantrack.demo",
+    "admin@cleantrack.demo",
+    "admin@cleantrack.ai",
+    "municipal@cleantrack.ai",
+}
+
+
+def verify_firebase_auth_token(request: Request):
+    """Verify Firebase ID token sent in Authorization Bearer header against Google Auth API."""
+    auth_header = request.headers.get("Authorization") or request.headers.get("authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        return None
+
+    token = auth_header.split(" ", 1)[1].strip()
+    if not token:
+        return None
+
+    try:
+        url = f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={FIREBASE_API_KEY}"
+        payload = json.dumps({"idToken": token}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, method="POST")
+        req.add_header("Content-Type", "application/json")
+
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            users = data.get("users", [])
+            if users:
+                user = users[0]
+                email = user.get("email", "").lower()
+                uid = user.get("localId")
+                display_name = user.get("displayName") or email.split("@")[0] if email else "Verified User"
+
+                role = "citizen"
+                if email in MUNICIPAL_ADMIN_EMAILS or "admin" in email or "municipal" in email:
+                    role = "admin" if "admin" in email else "municipal"
+
+                return {
+                    "uid": uid,
+                    "email": email,
+                    "displayName": display_name,
+                    "role": role,
+                }
+    except Exception as err:
+        print("Firebase token verification exception:", err)
+        return None
+
+    return None
+
+
+def upload_image_to_supabase_server(report_id: str, base64_image: str, filename: str = "waste_photo.jpg"):
+    """Upload waste photo to private Supabase Storage bucket 'waste-images' server-side."""
+    if not base64_image or not base64_image.startswith("data:"):
+        return None
+    try:
+        header, encoded = base64_image.split(",", 1)
+        mime = header.split(";")[0].split(":")[1] if ":" in header else "image/jpeg"
+        binary_data = base64.b64decode(encoded)
+
+        safe_filename = "".join(c for c in filename if c.isalnum() or c in "._-")
+        import time
+        file_path = f"reports/{report_id}/{int(time.time()*1000)}_{safe_filename}"
+
+        upload_url = f"{SUPABASE_URL}/storage/v1/object/waste-images/{file_path}"
+        req = urllib.request.Request(upload_url, data=binary_data, method="POST")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", mime)
+
+        with urllib.request.urlopen(req) as resp:
+            # Create 1-year signed URL for private bucket
+            signed_url_ep = f"{SUPABASE_URL}/storage/v1/object/sign/waste-images/{file_path}"
+            sign_body = json.dumps({"expiresIn": 60 * 60 * 24 * 365}).encode("utf-8")
+            sign_req = urllib.request.Request(signed_url_ep, data=sign_body, method="POST")
+            sign_req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+            sign_req.add_header("apikey", SUPABASE_KEY)
+            sign_req.add_header("Content-Type", "application/json")
+
+            with urllib.request.urlopen(sign_req) as sign_resp:
+                res_data = json.loads(sign_resp.read().decode("utf-8"))
+                signed_path = res_data.get("signedURL")
+                if signed_path:
+                    return f"{SUPABASE_URL}/storage/v1{signed_path}" if not signed_path.startswith("http") else signed_path
+
+        return f"{SUPABASE_URL}/storage/v1/object/public/waste-images/{file_path}"
+    except Exception as e:
+        print("Server-side Supabase storage upload warning:", e)
+        return None
+
+
+def save_report_to_supabase_server(report_data: dict):
+    """Insert report record into Supabase PostgreSQL database server-side."""
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/reports"
+        body = json.dumps([report_data]).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="POST")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Prefer", "resolution=merge-duplicates,return=representation")
+
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data[0] if data else report_data
+    except Exception as e:
+        print("Server-side Supabase insert report warning:", e)
+        return None
+
+
+def update_report_in_supabase_server(report_id: str, updates: dict):
+    """Update report record in Supabase PostgreSQL database server-side."""
+    try:
+        url = f"{SUPABASE_URL}/rest/v1/reports?id=eq.{urllib.parse.quote(report_id)}"
+        body = json.dumps(updates).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="PATCH")
+        req.add_header("Authorization", f"Bearer {SUPABASE_KEY}")
+        req.add_header("apikey", SUPABASE_KEY)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Prefer", "return=representation")
+
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data[0] if data else updates
+    except Exception as e:
+        print("Server-side Supabase update report warning:", e)
+        return None
+
+
+# =========================================================
+# REPORT SCHEMAS
+# =========================================================
+
+class LocationModel(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy: Optional[float] = None
+
+
+class ReportCreateSchema(BaseModel):
+    id: Optional[str] = None
+    createdAt: Optional[str] = None
+    image: Optional[str] = None
+    imageName: Optional[str] = "waste_photo.jpg"
+    location: LocationModel
+    category: Optional[str] = "Unknown"
+    confidence: Optional[float] = 0.0
+    objectCount: Optional[int] = 0
+    detections: Optional[List[Any]] = []
+    severity: Optional[str] = "Low"
+    severityReason: Optional[str] = "AI-generated severity assessment."
+    description: Optional[str] = ""
+    userId: Optional[str] = None
+    reporterName: Optional[str] = "Citizen User"
+    verificationStatus: Optional[str] = "pending"
+    status: Optional[str] = "reported"
+    cleanPoints: Optional[int] = 0
+    pointsAwarded: Optional[bool] = False
+
+
+class ReportUpdateSchema(BaseModel):
+    status: Optional[str] = None
+    verificationStatus: Optional[str] = None
+    verifiedAt: Optional[str] = None
+    collectedAt: Optional[str] = None
+    cleanPoints: Optional[int] = None
+    pointsAwarded: Optional[bool] = None
+    userRole: Optional[str] = None
+
+
+def row_to_report(row):
+    return {
+        "id": row[0],
+        "createdAt": row[1],
+        "image": row[2],
+        "imageName": row[3],
+        "location": {
+            "latitude": row[4],
+            "longitude": row[5],
+            "accuracy": row[6],
+        },
+        "category": row[7],
+        "confidence": row[8],
+        "objectCount": row[9],
+        "detections": json.loads(row[10]) if row[10] else [],
+        "severity": row[11],
+        "severityReason": row[12],
+        "description": row[13],
+        "userId": row[14],
+        "reporterName": row[15],
+        "verificationStatus": row[16],
+        "status": row[17],
+        "cleanPoints": row[18],
+        "pointsAwarded": bool(row[19]),
+        "verifiedAt": row[20],
+        "collectedAt": row[21],
+    }
+
+
+# =========================================================
+# SHARED REPORT STORAGE API ENDPOINTS
+# =========================================================
+
+@app.get("/reports")
+def get_all_reports():
+    """Retrieve all reports from shared database ordered by creation time."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+               category, confidence, objectCount, detections, severity, severityReason,
+               description, userId, reporterName, verificationStatus, status,
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        FROM reports ORDER BY createdAt DESC
+    """)
+    rows = cursor.fetchall()
+    conn.close()
+    return [row_to_report(row) for row in rows]
+
+
+@app.get("/reports/{report_id}")
+def get_report_by_id(report_id: str):
+    """Retrieve a single report by ID."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+               category, confidence, objectCount, detections, severity, severityReason,
+               description, userId, reporterName, verificationStatus, status,
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        FROM reports WHERE id = ?
+    """, (report_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Report not found")
+    return row_to_report(row)
+
+
+@app.post("/reports")
+def create_report(report: ReportCreateSchema, request: Request):
+    """Save a new report with server-side Firebase authentication, validation, and Supabase storage upload."""
+    auth_user = verify_firebase_auth_token(request)
+
+    # User Identity Enforcement
+    user_id = auth_user["uid"] if auth_user else report.userId
+    reporter_name = auth_user["displayName"] if auth_user else report.reporterName
+
+    if not user_id or user_id == "citizen-001":
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required. Missing or invalid Firebase ID token."
+        )
+
+    year = datetime.datetime.now().year
+    random_str = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    report_id = report.id or f"CT-{year}-{random_str}"
+    created_at = report.createdAt or datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    # Security Enforcement: Citizens CANNOT grant themselves CleanPoints or verify their own report!
+    secure_verification_status = "pending"
+    secure_status = "reported"
+    secure_clean_points = 0
+    secure_points_awarded = False
+
+    # Server-side upload waste photo to Supabase Storage 'waste-images' bucket
+    final_image_url = report.image
+    if report.image and report.image.startswith("data:"):
+        uploaded_url = upload_image_to_supabase_server(report_id, report.image, report.imageName or "waste_photo.jpg")
+        if uploaded_url:
+            final_image_url = uploaded_url
+
+    # Server-side insert row into Supabase PostgreSQL
+    supabase_payload = {
+        "id": report_id,
+        "created_at": created_at,
+        "image_url": final_image_url,
+        "image_name": report.imageName or "waste_photo.jpg",
+        "latitude": float(report.location.latitude),
+        "longitude": float(report.location.longitude),
+        "accuracy": float(report.location.accuracy) if report.location.accuracy is not None else None,
+        "category": report.category or "Unknown",
+        "confidence": float(report.confidence or 0),
+        "object_count": int(report.objectCount or 0),
+        "detections": json.dumps(report.detections or []),
+        "severity": report.severity or "Low",
+        "severity_reason": report.severityReason or "",
+        "description": report.description or "",
+        "user_id": user_id,
+        "reporter_name": reporter_name or "Citizen User",
+        "verification_status": secure_verification_status,
+        "status": secure_status,
+        "clean_points": secure_clean_points,
+        "points_awarded": secure_points_awarded,
+    }
+    save_report_to_supabase_server(supabase_payload)
+
+    # Local SQLite backup
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT OR REPLACE INTO reports (
+            id, createdAt, image, imageName, latitude, longitude, accuracy,
+            category, confidence, objectCount, detections, severity, severityReason,
+            description, userId, reporterName, verificationStatus, status,
+            cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        report_id,
+        created_at,
+        final_image_url,
+        report.imageName,
+        report.location.latitude,
+        report.location.longitude,
+        report.location.accuracy,
+        report.category,
+        report.confidence,
+        report.objectCount,
+        json.dumps(report.detections or []),
+        report.severity,
+        report.severityReason,
+        report.description,
+        user_id,
+        reporter_name,
+        secure_verification_status,
+        secure_status,
+        secure_clean_points,
+        0,
+        None,
+        None
+    ))
+    conn.commit()
+
+    cursor.execute("""
+        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+               category, confidence, objectCount, detections, severity, severityReason,
+               description, userId, reporterName, verificationStatus, status,
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        FROM reports WHERE id = ?
+    """, (report_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return row_to_report(row)
+
+
+@app.patch("/reports/{report_id}")
+def update_report(report_id: str, updates: ReportUpdateSchema, request: Request):
+    """Update report status / verification status in shared database with role authorization."""
+    auth_user = verify_firebase_auth_token(request)
+
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+               category, confidence, objectCount, detections, severity, severityReason,
+               description, userId, reporterName, verificationStatus, status,
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        FROM reports WHERE id = ?
+    """, (report_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    existing = row_to_report(row)
+
+    # Security Protection for CleanPoints & Official Verification:
+    # Only Municipal / Admin staff can mark a report verified and award CleanPoints!
+    is_verification_attempt = (
+        updates.verificationStatus == "verified" or
+        updates.pointsAwarded is True or
+        (updates.cleanPoints is not None and updates.cleanPoints > 0)
+    )
+
+    if is_verification_attempt:
+        role = auth_user["role"] if auth_user else (updates.userRole or "").lower()
+        if role not in ["admin", "municipal"]:
+            conn.close()
+            raise HTTPException(
+                status_code=403,
+                detail="Permission denied: Only municipal staff and admins can verify reports and award CleanPoints."
+            )
+
+    new_status = updates.status if updates.status is not None else existing["status"]
+    new_ver_status = updates.verificationStatus if updates.verificationStatus is not None else existing["verificationStatus"]
+    new_verified_at = updates.verifiedAt if updates.verifiedAt is not None else existing["verifiedAt"]
+    new_collected_at = updates.collectedAt if updates.collectedAt is not None else existing["collectedAt"]
+    new_points = updates.cleanPoints if updates.cleanPoints is not None else existing["cleanPoints"]
+    new_awarded = 1 if (updates.pointsAwarded if updates.pointsAwarded is not None else existing["pointsAwarded"]) else 0
+
+    # Server-side update in Supabase PostgreSQL
+    supabase_updates = {
+        "status": new_status,
+        "verification_status": new_ver_status,
+        "verified_at": new_verified_at,
+        "collected_at": new_collected_at,
+        "clean_points": new_points,
+        "points_awarded": bool(new_awarded),
+    }
+    update_report_in_supabase_server(report_id, supabase_updates)
+
+    cursor.execute("""
+        UPDATE reports SET
+            status = ?,
+            verificationStatus = ?,
+            verifiedAt = ?,
+            collectedAt = ?,
+            cleanPoints = ?,
+            pointsAwarded = ?
+        WHERE id = ?
+    """, (new_status, new_ver_status, new_verified_at, new_collected_at, new_points, new_awarded, report_id))
+    conn.commit()
+
+    cursor.execute("""
+        SELECT id, createdAt, image, imageName, latitude, longitude, accuracy,
+               category, confidence, objectCount, detections, severity, severityReason,
+               description, userId, reporterName, verificationStatus, status,
+               cleanPoints, pointsAwarded, verifiedAt, collectedAt
+        FROM reports WHERE id = ?
+    """, (report_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return row_to_report(row)

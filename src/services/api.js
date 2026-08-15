@@ -1,15 +1,8 @@
 import axios from "axios";
+import { auth } from "./firebase";
 
 // =========================================================
 // API CONFIGURATION
-// =========================================================
-//
-// Local development:
-// VITE_API_URL=http://localhost:8000
-//
-// Production:
-// VITE_API_URL=https://cleantrack-ai-backend.onrender.com
-// Default backend URL: https://cleantrack-ai-backend.onrender.com
 // =========================================================
 
 const API_BASE_URL =
@@ -23,12 +16,24 @@ const API_BASE_URL =
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
-
     timeout: 60000,
-
     headers: {
         Accept: "application/json",
     },
+});
+
+// Attach Firebase ID token to all outbound API requests
+apiClient.interceptors.request.use(async (config) => {
+    try {
+        const user = auth.currentUser;
+        if (user) {
+            const token = await user.getIdToken();
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+    } catch (e) {
+        console.warn("Failed to attach Firebase ID token to request:", e);
+    }
+    return config;
 });
 
 
@@ -355,6 +360,65 @@ export async function analyzeWaste(
             "AI analysis failed."
 
         );
+    }
+}
+
+
+import {
+    fetchReportsFromSupabase,
+    isSupabaseConfigured,
+} from "./supabase";
+
+// =========================================================
+// RENDER & SUPABASE SHARED REPORT STORAGE API
+// =========================================================
+
+/**
+ * Fetch all waste reports from shared database.
+ */
+export async function fetchReportsApi() {
+    if (isSupabaseConfigured) {
+        const supabaseReports = await fetchReportsFromSupabase();
+        if (Array.isArray(supabaseReports)) {
+            return supabaseReports;
+        }
+    }
+    try {
+        const response = await apiClient.get("/reports");
+        return response.data;
+    } catch (error) {
+        console.warn("Backend reports fetch warning:", error?.message || error);
+        return [];
+    }
+}
+
+/**
+ * Create a new waste report securely via Render FastAPI backend.
+ * Render backend uploads photo to private Supabase Storage 'waste-images' bucket
+ * using SUPABASE_SERVICE_ROLE_KEY and saves record to Supabase PostgreSQL.
+ * Endpoint: POST /reports
+ */
+export async function createReportApi(reportData) {
+    try {
+        const response = await apiClient.post("/reports", reportData);
+        return response.data;
+    } catch (error) {
+        console.error("Backend report creation failed:", error?.response?.data || error?.message || error);
+        throw new Error(error?.response?.data?.detail || "Could not save waste report to backend.");
+    }
+}
+
+/**
+ * Update report status / verification securely via Render FastAPI backend.
+ * Endpoint: PATCH /reports/:id
+ */
+export async function updateReportApi(reportId, updates) {
+    try {
+        const response = await apiClient.patch(`/reports/${reportId}`, updates);
+        return response.data;
+    } catch (error) {
+        console.error("Backend report update failed:", error?.response?.data || error?.message || error);
+        throw new Error(error?.response?.data?.detail || "Could not update waste report on backend.");
     }
 }
 

@@ -637,8 +637,13 @@ function ReportWaste({ onBack = () => {} }) {
 
 
             // =================================================
-            // SAVE REPORT
+            // AUTHENTICATION CHECK & USER IDENTITY
             // =================================================
+            if (!currentUser) {
+                alert("Authentication required. Please log in as a citizen before submitting a waste report.");
+                setIsAnalyzing(false);
+                return;
+            }
 
             const report =
                 saveReport({
@@ -683,23 +688,25 @@ function ReportWaste({ onBack = () => {} }) {
                         aiResult.severityReason ||
                         "Waste detected by CleanTrack AI.",
 
-                    // USER INFO
+                    // REAL FIREBASE USER IDENTITY
                     userId:
-                        currentUser?.id || currentUser?.email || "citizen-001",
+                        currentUser?.uid || currentUser?.id || currentUser?.email,
 
                     reporterName:
-                        currentUser?.name || currentUser?.email || "Citizen User",
+                        currentUser?.displayName || currentUser?.name || currentUser?.email || "Citizen User",
 
-                    // VERIFICATION
+                    // VERIFICATION (Citizens CANNOT verify or award points to themselves!)
                     verificationStatus:
-                        aiResult.verificationStatus ||
                         "pending",
 
                     status:
                         "reported",
 
                     cleanPoints:
-                        10,
+                        0,
+
+                    pointsAwarded:
+                        false,
 
                     // AI INFORMATION
                     objectCount:

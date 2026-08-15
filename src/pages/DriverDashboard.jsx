@@ -19,6 +19,7 @@ import {
 
 import {
     getAllReports,
+    asyncFetchAllReports,
     markReportCollected,
 } from "../utils/reportStorage";
 
@@ -30,13 +31,50 @@ import {
 import CollectionMap from "../components/CollectionMap";
 import "./DriverDashboard.css";
 
-
 import { useAuth } from "../context/AuthContext";
+import { supabase } from "../services/supabase";
 
 function DriverDashboard({ onBack = () => {} }) {
     const { currentUser, logout } = useAuth();
     const [reports, setReports] = useState(() => getAllReports());
     const [selectedReport, setSelectedReport] = useState(null);
+
+    // Sync reports from Supabase/Backend
+    useEffect(() => {
+        const syncData = async () => {
+            const latestReports = await asyncFetchAllReports();
+            setReports(latestReports);
+        };
+
+        syncData();
+        window.addEventListener("storage", syncData);
+        window.addEventListener("cleantrack_reports_updated", syncData);
+
+        let realtimeChannel = null;
+        if (supabase) {
+            realtimeChannel = supabase
+                .channel("driver-reports-changes")
+                .on(
+                    "postgres_changes",
+                    { event: "*", schema: "public", table: "reports" },
+                    () => {
+                        syncData();
+                    }
+                )
+                .subscribe();
+        }
+
+        const intervalId = setInterval(syncData, 5000);
+
+        return () => {
+            window.removeEventListener("storage", syncData);
+            window.removeEventListener("cleantrack_reports_updated", syncData);
+            if (realtimeChannel && supabase) {
+                supabase.removeChannel(realtimeChannel);
+            }
+            clearInterval(intervalId);
+        };
+    }, []);
 
     // Driver Identity
     const [driverId] = useState("driver-1");

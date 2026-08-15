@@ -16,12 +16,13 @@ import {
     FileCheck,
 } from "lucide-react";
 
-import { getAllReports, verifyReport } from "../utils/reportStorage";
+import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus } from "../utils/driverLocationStorage";
 import CollectionMap from "../components/CollectionMap";
 import "./AdminDashboard.css";
 
 import { useAuth } from "../context/AuthContext";
+import { supabase } from "../services/supabase";
 
 function AdminDashboard({ onBack }) {
     const { currentUser, logout } = useAuth();
@@ -41,25 +42,41 @@ function AdminDashboard({ onBack }) {
     });
 
     // --------------------------------------------------
-    // LIVE PERIODIC SYNC (3 seconds)
-    // --------------------------------------------------
-    // --------------------------------------------------
-    // LIVE PERIODIC & EVENT SYNC (3 seconds + Storage events)
+    // LIVE PERIODIC, REALTIME & EVENT SYNC (Supabase Realtime + Periodic + Window Events)
     // --------------------------------------------------
     useEffect(() => {
-        const syncData = () => {
-            setReports(getAllReports());
+        const syncData = async () => {
+            const latestReports = await asyncFetchAllReports();
+            setReports(latestReports);
             setDriverLocations(getDriverLocations());
         };
 
         syncData();
         window.addEventListener("storage", syncData);
         window.addEventListener("cleantrack_reports_updated", syncData);
-        const intervalId = setInterval(syncData, 3000);
+
+        let realtimeChannel = null;
+        if (supabase) {
+            realtimeChannel = supabase
+                .channel("admin-reports-changes")
+                .on(
+                    "postgres_changes",
+                    { event: "*", schema: "public", table: "reports" },
+                    () => {
+                        syncData();
+                    }
+                )
+                .subscribe();
+        }
+
+        const intervalId = setInterval(syncData, 5000);
 
         return () => {
             window.removeEventListener("storage", syncData);
             window.removeEventListener("cleantrack_reports_updated", syncData);
+            if (realtimeChannel && supabase) {
+                supabase.removeChannel(realtimeChannel);
+            }
             clearInterval(intervalId);
         };
     }, []);

@@ -1,3 +1,5 @@
+import { fetchReportsApi, createReportApi, updateReportApi } from "../services/api";
+
 const STORAGE_KEY = "cleantrack_reports";
 
 /**
@@ -28,7 +30,7 @@ export function generateReportId() {
 
 
 /**
- * Get all reports
+ * Get all reports from local cache
  */
 export function getAllReports() {
     try {
@@ -51,6 +53,30 @@ export function getAllReports() {
 
         return [];
     }
+}
+
+
+/**
+ * Asynchronously fetch all reports from shared backend database
+ * and sync local cache.
+ */
+export async function asyncFetchAllReports() {
+    try {
+        const remoteReports = await fetchReportsApi();
+        if (Array.isArray(remoteReports)) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteReports));
+                notifyStorageChange();
+            } catch (err) {
+                console.warn("Failed to cache remote reports locally:", err);
+            }
+            return remoteReports;
+        }
+    } catch (err) {
+        console.warn("Async fetch reports error:", err);
+    }
+
+    return getAllReports();
 }
 
 
@@ -175,6 +201,16 @@ export function saveReport(data) {
     }
 
     notifyStorageChange();
+
+    // Asynchronously dispatch to shared backend database (Render / FastAPI)
+    createReportApi(newReport).then((remoteRes) => {
+        if (remoteRes && remoteRes.id) {
+            console.log("Report successfully synced with shared backend DB:", remoteRes.id);
+        }
+    }).catch((err) => {
+        console.warn("Backend report sync warning:", err);
+    });
+
     return newReport;
 }
 
@@ -213,6 +249,16 @@ export function updateReport(reportId, updates) {
     }
 
     notifyStorageChange();
+
+    // Asynchronously update shared backend DB
+    updateReportApi(reportId, updates).then((remoteRes) => {
+        if (remoteRes) {
+            console.log("Report updated on shared backend DB:", reportId);
+        }
+    }).catch((err) => {
+        console.warn("Backend report update warning:", err);
+    });
+
     return updatedReport;
 }
 
@@ -237,7 +283,7 @@ export function markReportCollected(reportId) {
  * BUSINESS RULE: ONLY municipal verification awards +10 CleanPoints.
  * ANTI-DUPLICATION: pointsAwarded flag prevents double awarding.
  */
-export function verifyReport(reportId, verificationStatus = "verified") {
+export function verifyReport(reportId, verificationStatus = "verified", userRole = "municipal") {
     const existing = getReportById(reportId);
     if (!existing) return null;
 
@@ -251,6 +297,7 @@ export function verifyReport(reportId, verificationStatus = "verified") {
             verifiedAt: isVerified ? new Date().toISOString() : null,
             pointsAwarded: isVerified,
             cleanPoints: isVerified ? 10 : 0,
+            userRole: userRole,
         }
     );
 }
