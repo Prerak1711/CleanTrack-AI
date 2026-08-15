@@ -1,10 +1,14 @@
 from pathlib import Path
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, UploadFile, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from PIL import Image
 from ultralytics import YOLO
 import io
 import sys
+
+from backend.services.geolocation import geolocation_service
+
 
 
 # =========================================================
@@ -622,3 +626,27 @@ async def analyze_waste(
 ):
 
     return await analyze_image(file)
+
+
+# =========================================================
+# LOCATION RESOLVE ENDPOINT
+# =========================================================
+
+class LocationResolveRequest(BaseModel):
+    latitude: float
+    longitude: float
+
+
+@app.post("/location/resolve")
+def resolve_location(req: LocationResolveRequest):
+    try:
+        return geolocation_service.resolve_location(
+            latitude=req.latitude,
+            longitude=req.longitude
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+

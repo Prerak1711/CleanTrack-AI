@@ -168,6 +168,60 @@ function ReportWaste({ onBack = () => {} }) {
 
 
     // =====================================================
+    // RESOLVE WARD FROM BACKEND
+    // =====================================================
+
+    const resolveLocationWard = async (latitude, longitude, accuracy) => {
+        const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+        try {
+            const response = await fetch(`${API_URL}/location/resolve`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    latitude: Number(latitude),
+                    longitude: Number(longitude),
+                }),
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || `Server returned status ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            if (data.success) {
+                const resolved = {
+                    latitude: Number(latitude),
+                    longitude: Number(longitude),
+                    accuracy: accuracy || null,
+                    city: data.city || "Ahmedabad",
+                    ward_code: data.ward_code,
+                    ward_name: data.ward_name,
+                    ward_lgd_code: data.ward_lgd_code,
+                };
+                setLocation(resolved);
+                setLocationError("");
+                return resolved;
+            } else {
+                const errorMessage = data.error || "Location is outside supported Ahmedabad ward boundaries.";
+                setLocation(null);
+                setLocationError(errorMessage);
+                throw new Error(errorMessage);
+            }
+
+        } catch (error) {
+            console.error("Location resolution error:", error);
+            const msg = error.message || "Unable to resolve location to an Ahmedabad ward.";
+            setLocationError(msg);
+            throw error;
+        }
+    };
+
+
+    // =====================================================
     // GET CURRENT LOCATION
     // =====================================================
 
@@ -176,13 +230,9 @@ function ReportWaste({ onBack = () => {} }) {
         return new Promise((resolve, reject) => {
 
             if (!navigator.geolocation) {
-
-                reject(
-                    new Error(
-                        "Geolocation is not supported by this browser."
-                    )
-                );
-
+                const msg = "Geolocation is not supported by this browser.";
+                setLocationError(msg);
+                reject(new Error(msg));
                 return;
             }
 
@@ -191,77 +241,41 @@ function ReportWaste({ onBack = () => {} }) {
 
             navigator.geolocation.getCurrentPosition(
 
-                (position) => {
+                async (position) => {
 
-                    const coordinates = {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    const acc = position.coords.accuracy;
 
-                        latitude:
-                            position.coords.latitude,
+                    console.log("GPS LOCATION:", { latitude: lat, longitude: lon, accuracy: acc });
 
-                        longitude:
-                            position.coords.longitude,
-
-                        accuracy:
-                            position.coords.accuracy,
-
-                    };
-
-                    console.log(
-                        "GPS LOCATION:",
-                        coordinates
-                    );
-
-                    setLocation(coordinates);
-
-                    setLocationLoading(false);
-
-                    resolve(coordinates);
+                    try {
+                        const resolvedLocation = await resolveLocationWard(lat, lon, acc);
+                        setLocationLoading(false);
+                        resolve(resolvedLocation);
+                    } catch (err) {
+                        setLocationLoading(false);
+                        reject(err);
+                    }
                 },
 
                 (error) => {
 
-                    console.error(
-                        "Location error:",
-                        error
-                    );
-
+                    console.error("Location error:", error);
                     setLocationLoading(false);
 
-                    let message =
-                        "Unable to get your location.";
+                    let message = "Unable to get your location.";
 
-                    if (
-                        error.code ===
-                        error.PERMISSION_DENIED
-                    ) {
-
-                        message =
-                            "Location permission was denied. Please allow location access.";
-                    }
-
-                    if (
-                        error.code ===
-                        error.POSITION_UNAVAILABLE
-                    ) {
-
-                        message =
-                            "Your current location is unavailable.";
-                    }
-
-                    if (
-                        error.code ===
-                        error.TIMEOUT
-                    ) {
-
-                        message =
-                            "Location request timed out. Please try again.";
+                    if (error.code === error.PERMISSION_DENIED) {
+                        message = "Location permission was denied. Please allow location access.";
+                    } else if (error.code === error.POSITION_UNAVAILABLE) {
+                        message = "Your current location is unavailable.";
+                    } else if (error.code === error.TIMEOUT) {
+                        message = "Location request timed out. Please try again.";
                     }
 
                     setLocationError(message);
-
-                    reject(
-                        new Error(message)
-                    );
+                    reject(new Error(message));
                 },
 
                 {
@@ -272,6 +286,7 @@ function ReportWaste({ onBack = () => {} }) {
             );
         });
     };
+
 
 
     // =====================================================
@@ -896,42 +911,49 @@ function ReportWaste({ onBack = () => {} }) {
                             </div>
 
 
-                            <p
+                            <div
                                 style={{
-                                    margin:
-                                        "0 0 8px",
-                                    fontSize:
-                                        "13px",
-                                    color:
-                                        "#64756d",
-                                    lineHeight:
-                                        "1.6",
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+                                    gap: "10px",
+                                    fontSize: "13px",
+                                    color: "#10251c",
+                                    background: "#ffffff",
+                                    padding: "10px 12px",
+                                    borderRadius: "10px",
+                                    border: "1px solid #e4ece8",
+                                    marginBottom: "10px",
                                 }}
                             >
+                                <div>
+                                    <span style={{ color: "#718078", fontSize: "11px", display: "block" }}>City</span>
+                                    <strong>{reportLocation.city || "Ahmedabad"}</strong>
+                                </div>
+                                <div>
+                                    <span style={{ color: "#718078", fontSize: "11px", display: "block" }}>Ward</span>
+                                    <strong>{reportLocation.ward_name || submittedReport.ward_name || "N/A"}</strong>
+                                </div>
+                                <div>
+                                    <span style={{ color: "#718078", fontSize: "11px", display: "block" }}>Ward No</span>
+                                    <strong>{reportLocation.ward_code || submittedReport.ward_code || "N/A"}</strong>
+                                </div>
+                            </div>
 
-                                Latitude:{" "}
-                                {Number(
-                                    reportLocation.latitude
-                                ).toFixed(6)}
-
+                            <p
+                                style={{
+                                    margin: "0 0 8px",
+                                    fontSize: "13px",
+                                    color: "#64756d",
+                                    lineHeight: "1.6",
+                                }}
+                            >
+                                Latitude: {Number(reportLocation.latitude).toFixed(6)}
                                 <br />
-
-                                Longitude:{" "}
-                                {Number(
-                                    reportLocation.longitude
-                                ).toFixed(6)}
-
+                                Longitude: {Number(reportLocation.longitude).toFixed(6)}
                                 <br />
-
-                                GPS Accuracy: ±
-                                {reportLocation.accuracy
-                                    ? Math.round(
-                                        reportLocation.accuracy
-                                    )
-                                    : "N/A"}{" "}
-                                m
-
+                                GPS Accuracy: ±{reportLocation.accuracy ? Math.round(reportLocation.accuracy) : "N/A"} m
                             </p>
+
 
 
                             <a
@@ -1618,128 +1640,172 @@ function ReportWaste({ onBack = () => {} }) {
 
 
                             {locationLoading && (
-
-                                <p
-                                    style={{
-                                        margin:
-                                            0,
-                                        color:
-                                            "#718078",
-                                        fontSize:
-                                            "14px",
-                                    }}
-                                >
-                                    Getting your
-                                    current GPS
-                                    location...
-                                </p>
-
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#15966b", fontSize: "14px", padding: "8px 0" }}>
+                                    <Loader2 size={18} className="animate-spin" style={{ animation: "spin 1s linear infinite" }} />
+                                    <span>Detecting location and resolving ward...</span>
+                                </div>
                             )}
 
-
-                            {location && (
-
+                            {!locationLoading && location && (
                                 <div>
+                                    <div
+                                        style={{
+                                            background: "#f0faf5",
+                                            border: "1px solid #d7eee3",
+                                            borderRadius: "14px",
+                                            padding: "16px",
+                                            marginBottom: "12px",
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                                color: "#15966b",
+                                                fontWeight: "800",
+                                                fontSize: "14px",
+                                                marginBottom: "10px",
+                                            }}
+                                        >
+                                            <MapPin size={17} color="#15966b" />
+                                            📍 Location detected
+                                        </div>
+
+                                        <div
+                                            style={{
+                                                display: "grid",
+                                                gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                                                gap: "10px",
+                                                fontSize: "13px",
+                                                color: "#10251c",
+                                                background: "#ffffff",
+                                                padding: "12px",
+                                                borderRadius: "10px",
+                                                border: "1px solid #e4ece8",
+                                            }}
+                                        >
+                                            <div>
+                                                <span style={{ color: "#718078", fontSize: "12px", display: "block" }}>City</span>
+                                                <strong>{location.city || "Ahmedabad"}</strong>
+                                            </div>
+
+                                            <div>
+                                                <span style={{ color: "#718078", fontSize: "12px", display: "block" }}>Ward</span>
+                                                <strong>{location.ward_name || "N/A"}</strong>
+                                            </div>
+
+                                            <div>
+                                                <span style={{ color: "#718078", fontSize: "12px", display: "block" }}>Ward No</span>
+                                                <strong>{location.ward_code || "N/A"}</strong>
+                                            </div>
+                                        </div>
+                                    </div>
 
                                     <p
                                         style={{
-                                            margin:
-                                                "0 0 10px",
-                                            color:
-                                                "#64756d",
-                                            fontSize:
-                                                "13px",
-                                            lineHeight:
-                                                "1.6",
+                                            margin: "0 0 10px",
+                                            color: "#64756d",
+                                            fontSize: "13px",
+                                            lineHeight: "1.6",
                                         }}
                                     >
-
-                                        Latitude:{" "}
-                                        {location.latitude.toFixed(
-                                            6
-                                        )}
-
+                                        Latitude: {location.latitude.toFixed(6)}
                                         <br />
-
-                                        Longitude:{" "}
-                                        {location.longitude.toFixed(
-                                            6
-                                        )}
-
+                                        Longitude: {location.longitude.toFixed(6)}
                                         <br />
-
-                                        GPS Accuracy: ±
-                                        {
-                                            location.accuracy
-                                                ? Math.round(
-                                                    location.accuracy
-                                                )
-                                                : "N/A"
-                                        }{" "}
-                                        m
-
+                                        GPS Accuracy: ±{location.accuracy ? Math.round(location.accuracy) : "N/A"} m
                                     </p>
 
+                                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                                        <a
+                                            href={getMapUrl()}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: "7px",
+                                                padding: "9px 13px",
+                                                borderRadius: "10px",
+                                                background: "#edf8f3",
+                                                color: "#167653",
+                                                fontWeight: "700",
+                                                fontSize: "12px",
+                                                textDecoration: "none",
+                                            }}
+                                        >
+                                            <Map size={15} />
+                                            View on Map
+                                        </a>
 
-                                    <a
-                                        href={
-                                            getMapUrl()
-                                        }
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        style={{
-                                            display:
-                                                "inline-flex",
-                                            alignItems:
-                                                "center",
-                                            gap:
-                                                "7px",
-                                            padding:
-                                                "9px 13px",
-                                            borderRadius:
-                                                "10px",
-                                            background:
-                                                "#edf8f3",
-                                            color:
-                                                "#167653",
-                                            fontWeight:
-                                                "700",
-                                            fontSize:
-                                                "12px",
-                                            textDecoration:
-                                                "none",
-                                        }}
-                                    >
-
-                                        <Map
-                                            size={15}
-                                        />
-
-                                        View on Map
-
-                                    </a>
-
+                                        <button
+                                            type="button"
+                                            onClick={getCurrentLocation}
+                                            disabled={locationLoading || analyzing || submitting}
+                                            style={{
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                gap: "7px",
+                                                padding: "9px 13px",
+                                                borderRadius: "10px",
+                                                background: "#f0faf5",
+                                                border: "1px solid #c2e5d7",
+                                                color: "#15966b",
+                                                fontWeight: "700",
+                                                fontSize: "12px",
+                                                cursor: "pointer",
+                                            }}
+                                        >
+                                            <MapPin size={15} />
+                                            📍 Use My Current Location
+                                        </button>
+                                    </div>
                                 </div>
-
                             )}
 
-
-                            {locationError && (
-
-                                <p
+                            {!locationLoading && !location && (
+                                <button
+                                    type="button"
+                                    onClick={getCurrentLocation}
+                                    disabled={locationLoading || analyzing || submitting}
                                     style={{
-                                        margin:
-                                            0,
-                                        color:
-                                            "#dc2626",
-                                        fontSize:
-                                            "13px",
+                                        width: "100%",
+                                        padding: "12px 18px",
+                                        borderRadius: "12px",
+                                        background: "#f0faf5",
+                                        border: "1.5px solid #15966b",
+                                        color: "#15966b",
+                                        fontWeight: "700",
+                                        fontSize: "14px",
+                                        cursor: "pointer",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        gap: "8px",
                                     }}
                                 >
-                                    {locationError}
-                                </p>
-
+                                    <MapPin size={17} />
+                                    📍 Use My Current Location
+                                </button>
                             )}
+
+                            {locationError && (
+                                <p
+                                    style={{
+                                        margin: "10px 0 0",
+                                        color: "#dc2626",
+                                        fontSize: "13px",
+                                        background: "#fef2f2",
+                                        border: "1px solid #fecaca",
+                                        borderRadius: "10px",
+                                        padding: "10px 14px",
+                                    }}
+                                >
+                                    ⚠️ {locationError}
+                                </p>
+                            )}
+
 
                         </div>
 
