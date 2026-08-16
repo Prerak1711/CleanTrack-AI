@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import {
     ArrowLeft,
     CalendarDays,
@@ -8,17 +8,35 @@ import {
     Sparkles,
     X,
 } from "lucide-react";
-import { getAllReports } from "../utils/reportStorage";
+import { getUserReports } from "../utils/reportStorage";
+import { useAuth } from "../context/AuthContext";
 import "./MyReports.css";
 
 function MyReports({ onBack = () => {} }) {
+    const { currentUser } = useAuth();
     const [filter, setFilter] = useState("All");
     const [search, setSearch] = useState("");
     const [selectedReport, setSelectedReport] = useState(null);
+    const [storageTick, setStorageTick] = useState(0);
+
+    // Live storage sync
+    useEffect(() => {
+        const handleSync = () => setStorageTick((prev) => prev + 1);
+        window.addEventListener("storage", handleSync);
+        window.addEventListener("cleantrack_reports_updated", handleSync);
+        const interval = setInterval(handleSync, 3000);
+
+        return () => {
+            window.removeEventListener("storage", handleSync);
+            window.removeEventListener("cleantrack_reports_updated", handleSync);
+            clearInterval(interval);
+        };
+    }, []);
 
     const reports = useMemo(() => {
         try {
-            return getAllReports() || [];
+            if (!currentUser) return [];
+            return getUserReports(currentUser) || [];
         } catch (error) {
             console.error(
                 "Unable to load reports:",
@@ -27,7 +45,7 @@ function MyReports({ onBack = () => {} }) {
 
             return [];
         }
-    }, [selectedReport]);
+    }, [currentUser, selectedReport, storageTick]);
 
 
     const filteredReports = reports.filter(

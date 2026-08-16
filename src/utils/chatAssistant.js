@@ -3,7 +3,7 @@
 // Multi-Domain Knowledge Base, Intent Classifier & Real Data Query Engine
 // ==========================================================================
 
-import { getAllReports } from "./reportStorage";
+import { getAllReports, isReportOwner } from "./reportStorage";
 import { generateAreaLeaderboard } from "./areaUtils";
 import { getCitizenPoints, getVerifiedReportCount, getCleanPointsLeaderboard } from "./pointsSystem";
 
@@ -288,8 +288,8 @@ export function generateAssistantResponse({ message, lang = "en", currentUser = 
     ];
 
     if (pointsKeywords.some((kw) => text.includes(kw)) || text.includes("earn points") || text.includes("why didn't i get points")) {
-        const citizenPoints = getCitizenPoints(currentUser?.id, reports);
-        const verifiedCount = getVerifiedReportCount(currentUser?.id, reports);
+        const citizenPoints = getCitizenPoints(currentUser, reports);
+        const verifiedCount = getVerifiedReportCount(currentUser, reports);
 
         if (text.includes("how can i earn") || text.includes("earn") || text.includes("why didn't i get")) {
             return {
@@ -442,13 +442,9 @@ export function generateAssistantResponse({ message, lang = "en", currentUser = 
     ];
 
     if (statusKeywords.some((kw) => text.includes(kw))) {
-        const userReports = reports.filter((r) => {
-            if (!r) return false;
-            if (currentUser && currentUser.id) {
-                return r.userId === currentUser.id || r.reporterId === currentUser.id;
-            }
-            return true;
-        });
+        const userReports = (!currentUser || !Array.isArray(reports))
+            ? []
+            : reports.filter((r) => isReportOwner(r, currentUser));
 
         if (userReports.length === 0) {
             return {

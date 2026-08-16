@@ -30,6 +30,57 @@ export function generateReportId() {
 
 
 /**
+ * Check if a report is owned by a specific user / citizen
+ * Supports checking by user object (currentUser) or string ID/email.
+ *
+ * @param {Object} report
+ * @param {string|Object} userOrId
+ * @returns {boolean}
+ */
+export function isReportOwner(report, userOrId) {
+    if (!report || !userOrId) return false;
+
+    const candidateIds = [];
+    if (typeof userOrId === "object") {
+        if (userOrId.id) candidateIds.push(String(userOrId.id));
+        if (userOrId.uid && userOrId.uid !== userOrId.id) candidateIds.push(String(userOrId.uid));
+        if (userOrId.email) candidateIds.push(String(userOrId.email).trim().toLowerCase());
+    } else if (typeof userOrId === "string" && userOrId.trim()) {
+        const trimmed = userOrId.trim();
+        candidateIds.push(trimmed);
+        if (trimmed.includes("@")) {
+            candidateIds.push(trimmed.toLowerCase());
+        }
+    }
+
+    if (candidateIds.length === 0) return false;
+
+    const reportOwnerIds = [
+        report.userId ? String(report.userId) : null,
+        report.reporterId ? String(report.reporterId) : null,
+        report.user_id ? String(report.user_id) : null,
+        report.reporterEmail ? String(report.reporterEmail).trim().toLowerCase() : null,
+    ].filter(Boolean);
+
+    return candidateIds.some((cid) =>
+        reportOwnerIds.some((roid) => roid === cid || roid.toLowerCase() === cid.toLowerCase())
+    );
+}
+
+/**
+ * Get reports belonging ONLY to a specific citizen
+ * Returns empty array if no user / userOrId is provided.
+ *
+ * @param {string|Object} userOrId
+ * @returns {Array}
+ */
+export function getUserReports(userOrId) {
+    if (!userOrId) return [];
+    const all = getAllReports();
+    return all.filter((report) => isReportOwner(report, userOrId));
+}
+
+/**
  * Get all reports from local cache
  */
 export function getAllReports() {
@@ -177,6 +228,7 @@ export function saveReport(data) {
         // USER IDENTITY & MUNICIPAL WORKFLOW STATUS
         userId: data.userId || data.reporterId || "citizen-001",
         reporterName: data.reporterName || data.userName || "Citizen User",
+        reporterEmail: data.reporterEmail || null,
         verificationStatus: data.verificationStatus || "pending",
         status: "reported",
 

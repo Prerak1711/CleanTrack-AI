@@ -26,10 +26,17 @@ export const TRUSTED_STAFF_ROLES = {
 export const DEMO_USERS = [
     {
         id: "citizen-001",
-        name: "Citizen Account",
+        name: "Citizen Account A",
         email: "citizen@cleantrack.demo",
         role: "citizen",
-        subtitle: "Public Citizen & Waste Reporter",
+        subtitle: "Public Citizen & Waste Reporter (Primary)",
+    },
+    {
+        id: "citizen-002",
+        name: "Citizen Account B",
+        email: "citizen-b@cleantrack.demo",
+        role: "citizen",
+        subtitle: "Public Citizen & Waste Reporter (Secondary)",
     },
     {
         id: "municipal-001",

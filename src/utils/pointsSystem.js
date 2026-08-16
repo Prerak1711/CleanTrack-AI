@@ -3,7 +3,7 @@
 // Deterministic Verification-Only Points & Community Leaderboard Utility
 // ==========================================================================
 
-import { getAllReports, verifyReport } from "./reportStorage";
+import { getAllReports, verifyReport, isReportOwner } from "./reportStorage";
 
 /**
  * CleanPoints Constants
@@ -13,11 +13,15 @@ export const POINTS_PER_VERIFIED_REPORT = 10;
 /**
  * Get total verified CleanPoints for a citizen
  * RULE: Points are ONLY awarded when verificationStatus === "verified"
- * @param {string} userId
+ * @param {string|Object} userOrId
  * @param {Array} customReports
  * @returns {number} total points
  */
-export function getCitizenPoints(userId, customReports = null) {
+export function getCitizenPoints(userOrId, customReports = null) {
+    if (!userOrId) {
+        return 0;
+    }
+
     const reports = customReports || getAllReports();
 
     if (!Array.isArray(reports) || reports.length === 0) {
@@ -26,8 +30,7 @@ export function getCitizenPoints(userId, customReports = null) {
 
     const citizenVerified = reports.filter((r) => {
         if (!r || r.verificationStatus !== "verified") return false;
-        if (!userId) return true; // If no specific userId, return all verified
-        return r.userId === userId || r.reporterId === userId;
+        return isReportOwner(r, userOrId);
     });
 
     return citizenVerified.length * POINTS_PER_VERIFIED_REPORT;
@@ -35,11 +38,15 @@ export function getCitizenPoints(userId, customReports = null) {
 
 /**
  * Get total verified report count for a citizen
- * @param {string} userId
+ * @param {string|Object} userOrId
  * @param {Array} customReports
  * @returns {number} verified count
  */
-export function getVerifiedReportCount(userId, customReports = null) {
+export function getVerifiedReportCount(userOrId, customReports = null) {
+    if (!userOrId) {
+        return 0;
+    }
+
     const reports = customReports || getAllReports();
 
     if (!Array.isArray(reports) || reports.length === 0) {
@@ -48,18 +55,21 @@ export function getVerifiedReportCount(userId, customReports = null) {
 
     return reports.filter((r) => {
         if (!r || r.verificationStatus !== "verified") return false;
-        if (!userId) return true;
-        return r.userId === userId || r.reporterId === userId;
+        return isReportOwner(r, userOrId);
     }).length;
 }
 
 /**
  * Get point history log for a citizen
- * @param {string} userId
+ * @param {string|Object} userOrId
  * @param {Array} customReports
  * @returns {Array} transaction history
  */
-export function getCitizenPointHistory(userId, customReports = null) {
+export function getCitizenPointHistory(userOrId, customReports = null) {
+    if (!userOrId) {
+        return [];
+    }
+
     const reports = customReports || getAllReports();
 
     if (!Array.isArray(reports) || reports.length === 0) {
@@ -68,8 +78,7 @@ export function getCitizenPointHistory(userId, customReports = null) {
 
     const verified = reports.filter((r) => {
         if (!r || r.verificationStatus !== "verified") return false;
-        if (!userId) return true;
-        return r.userId === userId || r.reporterId === userId;
+        return isReportOwner(r, userOrId);
     });
 
     return verified.map((r) => {
@@ -131,7 +140,7 @@ export function getCleanPointsLeaderboard(customReports = null) {
     reports.forEach((r) => {
         if (!r || r.verificationStatus !== "verified") return;
         const uid = r.userId || r.reporterId || "citizen-001";
-        const uname = r.reporterName || "Prerak (Citizen)";
+        const uname = r.reporterName || "Citizen Contributor";
 
         if (!userMap[uid]) {
             userMap[uid] = {

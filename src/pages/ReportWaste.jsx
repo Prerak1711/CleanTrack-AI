@@ -690,10 +690,13 @@ function ReportWaste({ onBack = () => {} }) {
 
                     // REAL FIREBASE USER IDENTITY
                     userId:
-                        currentUser?.uid || currentUser?.id || currentUser?.email,
+                        currentUser?.id || currentUser?.uid || currentUser?.email || "citizen-001",
 
                     reporterName:
                         currentUser?.displayName || currentUser?.name || currentUser?.email || "Citizen User",
+
+                    reporterEmail:
+                        currentUser?.email || null,
 
                     // VERIFICATION (Citizens CANNOT verify or award points to themselves!)
                     verificationStatus:

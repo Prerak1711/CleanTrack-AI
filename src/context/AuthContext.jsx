@@ -34,9 +34,11 @@ const AuthContext = createContext(null);
 function createSessionObject(firebaseUser, provider = "google", explicitRole = null) {
     if (!firebaseUser) return null;
     const role = explicitRole || resolveUserRole(firebaseUser);
+    const userId = firebaseUser.uid || firebaseUser.id || firebaseUser.email;
     return {
-        id: firebaseUser.uid,
-        name: firebaseUser.displayName || firebaseUser.email,
+        id: userId,
+        uid: userId,
+        name: firebaseUser.displayName || firebaseUser.name || firebaseUser.email,
         email: firebaseUser.email,
         role: role,
         provider: provider,

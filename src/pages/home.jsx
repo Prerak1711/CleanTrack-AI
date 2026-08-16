@@ -20,7 +20,7 @@ import {
     BarChart3,
 } from "lucide-react";
 
-import { getAllReports } from "../utils/reportStorage";
+import { getAllReports, isReportOwner } from "../utils/reportStorage";
 import { generateAreaLeaderboard, getAreaFromCoordinates } from "../utils/areaUtils";
 import {
     getCitizenPoints,
@@ -96,24 +96,22 @@ function Home({
     }, [userLocation, leaderboard]);
 
     // CleanPoints & Real User Data
-    const citizenPoints = useMemo(() => getCitizenPoints(currentUser?.id, reports), [currentUser, reports]);
-    const verifiedCount = useMemo(() => getVerifiedReportCount(currentUser?.id, reports), [currentUser, reports]);
+    const citizenPoints = useMemo(() => getCitizenPoints(currentUser, reports), [currentUser, reports]);
+    const verifiedCount = useMemo(() => getVerifiedReportCount(currentUser, reports), [currentUser, reports]);
     const communityLeaderboard = useMemo(() => getCleanPointsLeaderboard(reports), [reports]);
 
-    // User's Own Reports
+    // User's Own Reports (Strictly scoped to logged in citizen)
     const userReports = useMemo(() => {
-        if (!Array.isArray(reports)) return [];
-        return reports.filter((r) => {
-            if (!r) return false;
-            if (!currentUser?.id) return true;
-            return r.userId === currentUser.id || r.reporterId === currentUser.id;
-        });
+        if (!Array.isArray(reports) || !currentUser) return [];
+        return reports.filter((r) => isReportOwner(r, currentUser));
     }, [reports, currentUser]);
 
     // User's Rank Medal in community leaderboard
     const userRankInfo = useMemo(() => {
-        if (!currentUser?.id) return { rankMedal: "🌟", rank: "-" };
-        const found = communityLeaderboard.find((u) => u.id === currentUser.id);
+        if (!currentUser) return { rankMedal: "🌟", rank: "-" };
+        const found = communityLeaderboard.find(
+            (u) => u.id === currentUser.id || u.id === currentUser.uid || u.id === currentUser.email
+        );
         return found ? { rankMedal: found.rankMedal, rank: found.rank } : { rankMedal: "🎖️", rank: "-" };
     }, [currentUser, communityLeaderboard]);
 
@@ -814,7 +812,10 @@ function Home({
 
                                 <div className="citizen-ranking-list">
                                     {communityLeaderboard.slice(0, 4).map((user) => {
-                                        const isCurrentUser = user.id === currentUser?.id;
+                                        const isCurrentUser = Boolean(
+                                            currentUser &&
+                                            (user.id === currentUser.id || user.id === currentUser.uid || user.id === currentUser.email)
+                                        );
 
                                         return (
                                             <div
