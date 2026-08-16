@@ -315,12 +315,12 @@ function AdminDashboard({ onBack }) {
             {/* HEADER */}
             <header className="admin-header">
                 <div className="admin-header-left">
-                    <button className="back-button" onClick={onBack} title={t("common.back")}>
+                    <button className="back-button" onClick={onBack} title={t("common.back", "Back")}>
                         <ArrowLeft size={18} />
                     </button>
                     <div className="admin-brand">
-                        <div className="brand-badge">{t("common.appName")} AI</div>
-                        <h1>{t("admin.title")}</h1>
+                        <div className="brand-badge">{t("common.appName", "CleanTrack")} AI</div>
+                        <h1>{t("admin.title", "Admin Dashboard")}</h1>
                     </div>
                 </div>
 
@@ -354,11 +354,11 @@ function AdminDashboard({ onBack }) {
                 {/* 1. SUMMARY BANNER */}
                 <section className="admin-summary-banner" id="admin-overview">
                     <div className="summary-text-block">
-                        <h2>{t("admin.title")}</h2>
-                        <p>{t("admin.subtitle")}</p>
+                        <h2>{t("admin.title", "Admin Dashboard")}</h2>
+                        <p>{t("admin.subtitle", "Municipal verification, fleet tracking & city-wide waste analytics.")}</p>
                     </div>
                     <div className="total-reports-badge">
-                        {t("admin.totalReports", { count: reports.length })}
+                        {t("admin.totalReports", `${reports.length} Total Reports`, { count: reports.length })}
                     </div>
                 </section>
 
@@ -369,9 +369,9 @@ function AdminDashboard({ onBack }) {
                             <Truck size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">{t("admin.activeDrivers")}</span>
+                            <span className="kpi-tag">{t("admin.activeDrivers", "Active Drivers")}</span>
                             <strong className="kpi-num">{onlineDriversCount}</strong>
-                            <span className="kpi-sub">{staleDriversCount} {t("admin.stale")} • {offlineDriversCount} {t("driver.offline")}</span>
+                            <span className="kpi-sub">{staleDriversCount} {t("admin.stale", "stale")} • {offlineDriversCount} {t("driver.offline", "offline")}</span>
                         </div>
                     </div>
 
@@ -380,9 +380,9 @@ function AdminDashboard({ onBack }) {
                             <AlertTriangle size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">{t("admin.highPriority")}</span>
+                            <span className="kpi-tag">{t("admin.highPriority", "High Priority")}</span>
                             <strong className="kpi-num">{highCount}</strong>
-                            <span className="kpi-sub">{t("admin.immediateAction")}</span>
+                            <span className="kpi-sub">{t("admin.immediateAction", "Immediate Action Needed")}</span>
                         </div>
                     </div>
 
@@ -391,9 +391,9 @@ function AdminDashboard({ onBack }) {
                             <Clock size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">{t("admin.collectedAwaiting")}</span>
+                            <span className="kpi-tag">{t("admin.collectedAwaiting", "Awaiting Verification")}</span>
                             <strong className="kpi-num">{collectedReports.length}</strong>
-                            <span className="kpi-sub">{t("admin.readyVerification")}</span>
+                            <span className="kpi-sub">{t("admin.readyVerification", "Ready for Verification")}</span>
                         </div>
                     </div>
 
@@ -402,9 +402,9 @@ function AdminDashboard({ onBack }) {
                             <CheckCircle size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">{t("admin.municipallyVerified")}</span>
+                            <span className="kpi-tag">{t("admin.municipallyVerified", "Municipally Verified")}</span>
                             <strong className="kpi-num">{verifiedReports.length}</strong>
-                            <span className="kpi-sub">{t("admin.pointsDistributed")}</span>
+                            <span className="kpi-sub">{t("admin.pointsDistributed", "CleanPoints Distributed")}</span>
                         </div>
                     </div>
                 </section>
@@ -413,21 +413,21 @@ function AdminDashboard({ onBack }) {
                 <section className="admin-map-section" id="admin-map">
                     <div className="map-title-row">
                         <div>
-                            <h3>{t("admin.operationalMap")}</h3>
-                            <p>{t("admin.operationalMapDesc")}</p>
+                            <h3>{t("admin.operationalMap", "Operational Fleet Map")}</h3>
+                            <p>{t("admin.operationalMapDesc", "Live spatial monitoring of waste sites and active driver vehicles.")}</p>
                         </div>
                         <div className="map-legend-group">
-                            <span className="legend-chip"><span className="dot high"></span> {t("status.high")}</span>
-                            <span className="legend-chip"><span className="dot medium"></span> {t("status.medium")}</span>
-                            <span className="legend-chip"><span className="dot low"></span> {t("status.low")}</span>
-                            <span className="legend-chip"><span className="dot driver"></span> 🚛 {t("admin.driver")}</span>
+                            <span className="legend-chip"><span className="dot high"></span> {t("status.high", "High")}</span>
+                            <span className="legend-chip"><span className="dot medium"></span> {t("status.medium", "Medium")}</span>
+                            <span className="legend-chip"><span className="dot low"></span> {t("status.low", "Low")}</span>
+                            <span className="legend-chip"><span className="dot driver"></span> 🚛 {t("admin.driver", "Driver")}</span>
                         </div>
                     </div>
 
                     {processedDrivers.length === 0 && (
                         <div className="map-notice-bar">
                             <Compass size={15} />
-                            <span>{t("admin.noActiveDriversNotice")}</span>
+                            <span>{t("admin.noActiveDriversNotice", "No active driver GPS signals detected.")}</span>
                         </div>
                     )}
 
@@ -450,15 +450,15 @@ function AdminDashboard({ onBack }) {
                 {/* 4. COLLECTION / VERIFICATION REPORTS LIST */}
                 <section className="admin-verification-section" id="admin-verify">
                     <div className="section-title-row">
-                        <h2>{t("admin.collectionReports")}</h2>
-                        <span className="pending-pill">{pendingReports.length} {t("status.pending")}</span>
+                        <h2>{t("admin.collectionReports", "Collection Reports")}</h2>
+                        <span className="pending-pill">{pendingReports.length} {t("status.pending", "Pending Verification")}</span>
                     </div>
 
                     {reports.length === 0 ? (
                         <div className="empty-reports-panel">
                             <FileCheck size={44} color="#94a3b8" />
-                            <h3>{t("admin.noReportsInSystem")}</h3>
-                            <p>{t("admin.noReportsDesc")}</p>
+                            <h3>{t("admin.noReportsInSystem", "No Reports in System")}</h3>
+                            <p>{t("admin.noReportsDesc", "All citizen waste reports will appear here for verification.")}</p>
                         </div>
                     ) : (
                         <div className="admin-reports-stack">
@@ -474,7 +474,7 @@ function AdminDashboard({ onBack }) {
                                         {/* Status Header Bar */}
                                         <div className="report-card-top">
                                             <span className={`status-pill ${isVerified ? "verified" : (isCollected ? "collected" : "reported")}`}>
-                                                {isVerified ? `✓ ${t("admin.municipallyVerified")}` : (isCollected ? `🚛 ${t("status.collected")}` : `⏳ ${t("status.pending").toUpperCase()}`)}
+                                                {isVerified ? `✓ ${t("admin.municipallyVerified", "Municipally Verified")}` : (isCollected ? `🚛 ${t("status.collected", "Waste Collected")}` : `⏳ ${t("status.pending", "Pending Verification").toUpperCase()}`)}
                                             </span>
                                             <span className="report-code">{report.id}</span>
                                         </div>
@@ -484,7 +484,7 @@ function AdminDashboard({ onBack }) {
                                             <div className="report-photo-wrap">
                                                 <img src={report.image} alt={report.category || "Waste site"} loading="lazy" />
                                                 <span className="photo-tag">
-                                                    <Camera size={12} /> {t("admin.aiEvidence")}
+                                                    <Camera size={12} /> {t("admin.aiEvidence", "AI Evidence Photo")}
                                                 </span>
                                             </div>
                                         )}
@@ -497,28 +497,28 @@ function AdminDashboard({ onBack }) {
                                         {/* 2x2 Metric Grid */}
                                         <div className="report-2x2-grid">
                                             <div className="metric-box">
-                                                <span className="box-title">{t("myReports.aiSeverity")}</span>
+                                                <span className="box-title">{t("myReports.aiSeverity", "AI Severity")}</span>
                                                 <strong className={`box-val ${getSeverityClass(report.severity)}`}>
-                                                    {t(`status.${report.severity?.toLowerCase() || "low"}`).toUpperCase()}
+                                                    {t(`status.${report.severity?.toLowerCase() || "low"}`, report.severity || "Low").toUpperCase()}
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">{t("reportWaste.confidenceScore")}</span>
+                                                <span className="box-title">{t("reportWaste.confidenceScore", "Confidence Score")}</span>
                                                 <strong className="box-val">
                                                     {Math.round((report.confidence || 0) * 100)}%
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">{t("reportWaste.detectedObjects")}</span>
+                                                <span className="box-title">{t("reportWaste.detectedObjects", "Detected Objects")}</span>
                                                 <strong className="box-val">
                                                     {report.objectCount ?? 0}
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">{t("driver.wasteCategory")}</span>
+                                                <span className="box-title">{t("driver.wasteCategory", "Waste Category")}</span>
                                                 <strong className="box-val truncate">
                                                     {t(`categories.${report.category}`, report.category || "Waste")}
                                                 </strong>
@@ -582,14 +582,14 @@ function AdminDashboard({ onBack }) {
                                         {/* Clean Metadata Rows */}
                                         <div className="report-meta-rows">
                                             <div className="meta-row-item">
-                                                <span className="meta-header">👤 {t("admin.reporter")}</span>
+                                                <span className="meta-header">👤 {t("admin.reporter", "Reporter")}</span>
                                                 <strong className="meta-content">
                                                     {report.reporterName || report.userId || "Citizen User"}
                                                 </strong>
                                             </div>
 
                                             <div className="meta-row-item">
-                                                <span className="meta-header">📍 {t("reportWaste.locationSection")}</span>
+                                                <span className="meta-header">📍 {t("reportWaste.locationSection", "GPS Location")}</span>
                                                 <strong className="meta-content">
                                                     {typeof report.location?.latitude === "number"
                                                         ? `${report.location.latitude.toFixed(5)}, ${report.location.longitude.toFixed(5)}`
@@ -601,7 +601,7 @@ function AdminDashboard({ onBack }) {
                                             </div>
 
                                             <div className="meta-row-item">
-                                                <span className="meta-header">🕐 {t("admin.reportedAt")}</span>
+                                                <span className="meta-header">🕐 {t("admin.reportedAt", "Reported At")}</span>
                                                 <strong className="meta-content">
                                                     {formatDateTime(report.createdAt)}
                                                 </strong>
@@ -609,7 +609,7 @@ function AdminDashboard({ onBack }) {
 
                                             {report.collectedAt && (
                                                 <div className="meta-row-item">
-                                                    <span className="meta-header">🚛 {t("admin.collectedAt")}</span>
+                                                    <span className="meta-header">🚛 {t("admin.collectedAt", "Collected At")}</span>
                                                     <strong className="meta-content">
                                                         {formatDateTime(report.collectedAt)}
                                                     </strong>
@@ -618,7 +618,7 @@ function AdminDashboard({ onBack }) {
 
                                             {report.verifiedAt && (
                                                 <div className="meta-row-item">
-                                                    <span className="meta-header">✓ {t("admin.verifiedAt")}</span>
+                                                    <span className="meta-header">✓ {t("admin.verifiedAt", "Verified At")}</span>
                                                     <strong className="meta-content">
                                                         {formatDateTime(report.verifiedAt)}
                                                     </strong>
@@ -636,19 +636,19 @@ function AdminDashboard({ onBack }) {
                                                     if (el) el.scrollIntoView({ behavior: "smooth" });
                                                 }}
                                             >
-                                                <MapPin size={16} /> {t("admin.viewOnMap")}
+                                                <MapPin size={16} /> {t("admin.viewOnMap", "View on Map")}
                                             </button>
 
                                             {isVerified ? (
                                                 <div className="verified-done-chip">
-                                                    <CheckCheck size={16} /> {t("admin.officiallyVerified")}
+                                                    <CheckCheck size={16} /> {t("admin.officiallyVerified", "Verified")}
                                                 </div>
                                             ) : (
                                                 <button
                                                     className="btn-verify-dominant"
                                                     onClick={() => handleVerifyReport(report.id)}
                                                 >
-                                                    <FileCheck size={16} /> {t("admin.verifyButton")}
+                                                    <FileCheck size={16} /> {t("admin.verifyButton", "Verify Report (+10 pts)")}
                                                 </button>
                                             )}
                                         </div>
@@ -662,8 +662,8 @@ function AdminDashboard({ onBack }) {
                 {/* 5. DRIVERS FLEET PANEL */}
                 <section className="admin-drivers-section" id="admin-drivers">
                     <div className="section-title-row">
-                        <h2>{t("admin.activeDriversFleet")}</h2>
-                        <span className="online-drivers-pill">{onlineDriversCount} {t("driver.online")}</span>
+                        <h2>{t("admin.activeDriversFleet", "Active Driver Fleet")}</h2>
+                        <span className="online-drivers-pill">{onlineDriversCount} {t("driver.online", "Online")}</span>
                     </div>
 
                     <div className="drivers-cards-grid">
@@ -675,20 +675,20 @@ function AdminDashboard({ onBack }) {
                                         <strong>{driver.driverName || driver.driverId}</strong>
                                     </div>
                                     <span className={`driver-status-badge ${driver.status.toLowerCase()}`}>
-                                        {driver.status === "Online" ? t("driver.online") : t("driver.offline")}
+                                        {driver.status === "Online" ? t("driver.online", "Online") : t("driver.offline", "Offline")}
                                     </span>
                                 </div>
 
                                 <div className="driver-pos-info">
                                     <span>GPS: {typeof driver.latitude === "number" ? `${driver.latitude.toFixed(4)}, ${driver.longitude.toFixed(4)}` : "Unavailable"}</span>
-                                    <span>{t("admin.lastSeen")}: {driver.lastSeenSeconds !== null ? `${driver.lastSeenSeconds}s ago` : "N/A"}</span>
+                                    <span>{t("admin.lastSeen", "Last Seen")}: {driver.lastSeenSeconds !== null ? `${driver.lastSeenSeconds}s ago` : "N/A"}</span>
                                 </div>
 
                                 <button
                                     className="btn-inspect-route"
                                     onClick={() => handleInspectDriverRoute(driver)}
                                 >
-                                    <Navigation size={15} /> {t("admin.inspectDriverRoute")}
+                                    <Navigation size={15} /> {t("admin.inspectDriverRoute", "Inspect Route")}
                                 </button>
                             </div>
                         ))}
@@ -706,7 +706,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <LayoutDashboard size={20} />
-                    <span>{t("admin.navOverview")}</span>
+                    <span>{t("admin.navOverview", "Overview")}</span>
                 </button>
 
                 <button
@@ -718,7 +718,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <MapIcon size={20} />
-                    <span>{t("admin.navMap")}</span>
+                    <span>{t("admin.navMap", "Map")}</span>
                 </button>
 
                 <button
@@ -730,7 +730,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <Truck size={20} />
-                    <span>{t("admin.navDrivers")}</span>
+                    <span>{t("admin.navDrivers", "Fleet")}</span>
                 </button>
 
                 <button
@@ -742,7 +742,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <FileCheck size={20} />
-                    <span>{t("admin.navVerify")}</span>
+                    <span>{t("admin.navVerify", "Verify")}</span>
                 </button>
             </nav>
         </div>
