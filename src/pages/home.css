@@ -877,13 +877,14 @@ html, body {
 
 .step-bg-number {
     position: absolute;
-    top: 12px;
-    right: 18px;
-    font-size: 48px;
+    top: 14px;
+    right: 20px;
+    font-size: 42px;
     font-weight: 900;
-    color: rgba(15, 36, 29, 0.05);
+    color: rgba(21, 128, 61, 0.22);
     line-height: 1;
     pointer-events: none;
+    letter-spacing: -1px;
 }
 
 .step-icon-circle {
@@ -2044,7 +2045,8 @@ html, body {
 
 .dark .step-bg-number,
 [data-theme="dark"] .step-bg-number {
-    color: rgba(255, 255, 255, 0.05);
+    color: rgba(57, 229, 138, 0.38);
+    text-shadow: 0 0 20px rgba(57, 229, 138, 0.15);
 }
 
 .dark .step-icon-circle.green,

@@ -25,7 +25,7 @@ import {
 import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
 import CollectionMap from "../components/CollectionMap";
-import LanguageSelector from "../components/LanguageSelector";
+import ThemeToggle from "../components/ThemeToggle";
 import { formatLocalizedDateTime } from "../i18n";
 import "./AdminDashboard.css";
 

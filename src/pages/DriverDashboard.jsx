@@ -38,7 +38,7 @@ import {
 } from "../utils/driverLocationStorage";
 
 import CollectionMap from "../components/CollectionMap";
-import LanguageSelector from "../components/LanguageSelector";
+import ThemeToggle from "../components/ThemeToggle";
 import "./DriverDashboard.css";
 
 import { useAuth } from "../context/AuthContext";
