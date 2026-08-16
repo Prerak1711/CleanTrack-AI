@@ -3743,9 +3743,11 @@ html.dark {
 
 /* 4. DRIVER & ADMIN DASHBOARD GLOBAL DARK SUPPORT */
 .dark .admin-dashboard-page,
+.dark .admin-page,
 .dark .driver-page,
 [data-theme="dark"] .admin-dashboard-page,
+[data-theme="dark"] .admin-page,
 [data-theme="dark"] .driver-page {
-    background: #071A14 !important;
+    background: #0B211A !important;
     color: #F2F8F5 !important;
 }

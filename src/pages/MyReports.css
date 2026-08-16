@@ -623,15 +623,28 @@
    MY REPORTS DARK MODE
    ========================================================================== */
 
+/* ==========================================================================
+   MY REPORTS DARK MODE (COMPREHENSIVE)
+   ========================================================================== */
+
 .dark .reports-page,
 [data-theme="dark"] .reports-page {
-    background: #071A14;
+    background: #0B211A;
     color: #F2F8F5;
 }
 
 .dark .reports-container .back-button,
 [data-theme="dark"] .reports-container .back-button {
-    color: #A9BBB3;
+    background: #17372D;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #F2F8F5;
+}
+
+.dark .reports-container .back-button:hover,
+[data-theme="dark"] .reports-container .back-button:hover {
+    background: #1a4234;
+    border-color: #39E58A;
+    color: #39E58A;
 }
 
 .dark .reports-heading h1,
@@ -657,48 +670,108 @@
 
 .dark .reports-stats .stat-card span,
 [data-theme="dark"] .reports-stats .stat-card span {
-    color: #7F968C;
+    color: #A9BBB3;
 }
 
-.dark .filter-btn,
-[data-theme="dark"] .filter-btn {
+/* Search Box & Filter Buttons */
+.dark .search-box,
+[data-theme="dark"] .search-box {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark .search-box input,
+[data-theme="dark"] .search-box input {
+    background: transparent;
+    color: #F2F8F5;
+}
+
+.dark .search-box input::placeholder,
+[data-theme="dark"] .search-box input::placeholder {
+    color: #64756d;
+}
+
+.dark .search-box svg,
+[data-theme="dark"] .search-box svg {
+    color: #A9BBB3;
+}
+
+.dark .filter-buttons button,
+[data-theme="dark"] .filter-buttons button {
     background: #102A21;
     border-color: rgba(255, 255, 255, 0.1);
     color: #A9BBB3;
 }
 
-.dark .filter-btn.active,
-[data-theme="dark"] .filter-btn.active {
-    background: #19B866;
-    color: #052e16;
-    border-color: #19B866;
-    font-weight: 800;
+.dark .filter-buttons button:hover,
+[data-theme="dark"] .filter-buttons button:hover {
+    background: #17372D;
+    color: #F2F8F5;
 }
 
+.dark .filter-buttons button.active,
+[data-theme="dark"] .filter-buttons button.active {
+    background: #15803d;
+    color: #ffffff;
+    border-color: #39E58A;
+}
+
+/* Report Cards */
 .dark .report-card,
 [data-theme="dark"] .report-card {
     background: #102A21;
     border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .dark .report-card:hover,
 [data-theme="dark"] .report-card:hover {
-    background: #17372D;
-    border-color: rgba(57, 229, 138, 0.25);
+    background: #123027;
+    border-color: rgba(57, 229, 138, 0.3);
 }
 
-.dark .report-card-title,
-[data-theme="dark"] .report-card-title {
-    color: #F2F8F5;
-}
-
-.dark .report-card-date,
-.dark .report-card-location,
-[data-theme="dark"] .report-card-date,
-[data-theme="dark"] .report-card-location {
+.dark .report-card-top span:first-child,
+[data-theme="dark"] .report-card-top span:first-child {
     color: #A9BBB3;
 }
 
+.dark .report-card-content h3,
+[data-theme="dark"] .report-card-content h3 {
+    color: #F2F8F5;
+}
+
+.dark .report-card-content p,
+[data-theme="dark"] .report-card-content p {
+    color: #A9BBB3;
+}
+
+.dark .report-card-meta span,
+[data-theme="dark"] .report-card-meta span {
+    color: #A9BBB3;
+}
+
+.dark .report-card-arrow,
+[data-theme="dark"] .report-card-arrow {
+    color: #64756d;
+}
+
+.dark .empty-reports,
+[data-theme="dark"] .empty-reports {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .empty-reports h2,
+[data-theme="dark"] .empty-reports h2 {
+    color: #F2F8F5;
+}
+
+.dark .empty-reports p,
+[data-theme="dark"] .empty-reports p {
+    color: #A9BBB3;
+}
+
+/* Modal */
 .dark .report-modal,
 [data-theme="dark"] .report-modal {
     background: #102A21;
@@ -706,18 +779,58 @@
     border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
+.dark .modal-content h2,
+[data-theme="dark"] .modal-content h2 {
+    color: #F2F8F5;
+}
+
+.dark .modal-severity span,
+[data-theme="dark"] .modal-severity span {
+    color: #A9BBB3;
+}
+
 .dark .modal-details,
 [data-theme="dark"] .modal-details {
     background: #17372D;
 }
 
-.dark .modal-details-item .label,
-[data-theme="dark"] .modal-details-item .label {
-    color: #7F968C;
+.dark .modal-details span,
+[data-theme="dark"] .modal-details span {
+    color: #A9BBB3;
 }
 
-.dark .modal-details-item .value,
-[data-theme="dark"] .modal-details-item .value {
+.dark .modal-details strong,
+[data-theme="dark"] .modal-details strong {
+    color: #F2F8F5;
+}
+
+.dark .modal-location,
+[data-theme="dark"] .modal-location {
+    background: #17372D;
+}
+
+.dark .modal-location strong,
+[data-theme="dark"] .modal-location strong {
+    color: #F2F8F5;
+}
+
+.dark .modal-location span,
+[data-theme="dark"] .modal-location span {
+    color: #A9BBB3;
+}
+
+.dark .modal-description,
+[data-theme="dark"] .modal-description {
+    background: #17372D;
+}
+
+.dark .modal-description span,
+[data-theme="dark"] .modal-description span {
+    color: #A9BBB3;
+}
+
+.dark .modal-description p,
+[data-theme="dark"] .modal-description p {
     color: #F2F8F5;
 }
 
