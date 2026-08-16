@@ -13,7 +13,11 @@ import {
     X,
     Trophy,
     Flame,
-    Info,
+    Clock,
+    Award,
+    FileText,
+    Home as HomeIcon,
+    BarChart3,
 } from "lucide-react";
 
 import { getAllReports } from "../utils/reportStorage";
@@ -21,7 +25,6 @@ import { generateAreaLeaderboard, getAreaFromCoordinates } from "../utils/areaUt
 import {
     getCitizenPoints,
     getVerifiedReportCount,
-    getCitizenPointHistory,
     getCleanPointsLeaderboard,
 } from "../utils/pointsSystem";
 import { useAuth } from "../context/AuthContext";
@@ -38,6 +41,7 @@ function Home({
     const [timeframe, setTimeframe] = useState("week"); // "week" | "month" | "all"
     const [userLocation, setUserLocation] = useState(null);
     const [selectedAreaModal, setSelectedAreaModal] = useState(null);
+    const [selectedReportModal, setSelectedReportModal] = useState(null);
 
     // --------------------------------------------------
     // LIVE PERIODIC SYNC (3 seconds & Storage Event)
@@ -48,10 +52,12 @@ function Home({
         };
 
         window.addEventListener("storage", updateData);
+        window.addEventListener("cleantrack_reports_updated", updateData);
         const interval = setInterval(updateData, 3000);
 
         return () => {
             window.removeEventListener("storage", updateData);
+            window.removeEventListener("cleantrack_reports_updated", updateData);
             clearInterval(interval);
         };
     }, []);
@@ -78,27 +84,69 @@ function Home({
         }
     }, []);
 
-    // Generate Cleanliness Competition Leaderboard & Most Improved Area
+    // Area Cleanliness Leaderboard & Most Improved
     const { leaderboard, mostImproved } = useMemo(() => {
         return generateAreaLeaderboard(reports, timeframe);
     }, [reports, timeframe]);
 
-    // Attach real-time score to user location area if found
+    // User's Local Area match
     const userAreaItem = useMemo(() => {
         if (!userLocation?.area) return null;
         return leaderboard.find((item) => item.id === userLocation.area.id) || null;
     }, [userLocation, leaderboard]);
 
-    // CleanPoints Calculation
+    // CleanPoints & Real User Data
     const citizenPoints = useMemo(() => getCitizenPoints(currentUser?.id, reports), [currentUser, reports]);
     const verifiedCount = useMemo(() => getVerifiedReportCount(currentUser?.id, reports), [currentUser, reports]);
-    const pointHistory = useMemo(() => getCitizenPointHistory(currentUser?.id, reports), [currentUser, reports]);
     const communityLeaderboard = useMemo(() => getCleanPointsLeaderboard(reports), [reports]);
 
-    return (
-        <div className="app">
+    // User's Own Reports
+    const userReports = useMemo(() => {
+        if (!Array.isArray(reports)) return [];
+        return reports.filter((r) => {
+            if (!r) return false;
+            if (!currentUser?.id) return true;
+            return r.userId === currentUser.id || r.reporterId === currentUser.id;
+        });
+    }, [reports, currentUser]);
 
-            {/* MOBILE DRAWER OVERLAY */}
+    // User's Rank Medal in community leaderboard
+    const userRankInfo = useMemo(() => {
+        if (!currentUser?.id) return { rankMedal: "🌟", rank: "-" };
+        const found = communityLeaderboard.find((u) => u.id === currentUser.id);
+        return found ? { rankMedal: found.rankMedal, rank: found.rank } : { rankMedal: "🎖️", rank: "-" };
+    }, [currentUser, communityLeaderboard]);
+
+    // City-Wide Real Impact Metrics
+    const cityImpactStats = useMemo(() => {
+        const total = reports.length;
+        const collected = reports.filter((r) => r.status === "collected" || r.status === "verified" || r.verificationStatus === "verified").length;
+        const verified = reports.filter((r) => r.verificationStatus === "verified").length;
+        const pending = reports.filter((r) => r.verificationStatus === "pending" || !r.verificationStatus).length;
+        return { total, collected, verified, pending };
+    }, [reports]);
+
+    // Helper to format date
+    const formatDate = (dateStr) => {
+        if (!dateStr) return "Recent";
+        try {
+            return new Date(dateStr).toLocaleDateString("en-IN", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+        } catch {
+            return "Recent";
+        }
+    };
+
+    return (
+        <div className="app citizen-app">
+
+            {/* ============================================================
+                MOBILE DRAWER OVERLAY & DRAWER
+               ============================================================ */}
             {mobileMenu && (
                 <div
                     className="mobile-drawer-overlay"
@@ -106,8 +154,7 @@ function Home({
                 />
             )}
 
-            {/* MOBILE DRAWER NAVIGATION */}
-            <div className={`mobile-drawer ${mobileMenu ? "open" : ""}`}>
+            <aside className={`mobile-drawer ${mobileMenu ? "open" : ""}`} aria-label="Mobile Navigation">
                 <div className="mobile-drawer-header">
                     <div className="logo">
                         <div className="logo-icon">
@@ -128,30 +175,29 @@ function Home({
                 </div>
 
                 <div className="mobile-drawer-body">
-                    <div className="mobile-drawer-nav">
+                    <nav className="mobile-drawer-nav">
                         <a
-                            href="#competition"
+                            href="#hero"
                             className="drawer-link"
-                            onClick={() => setMobileMenu(false)}
+                            onClick={() => {
+                                setMobileMenu(false);
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
                         >
-                            🏆 Leaderboard
+                            <HomeIcon size={18} />
+                            Home
                         </a>
 
-                        <a
-                            href="#features"
-                            className="drawer-link"
-                            onClick={() => setMobileMenu(false)}
+                        <button
+                            className="drawer-link-btn drawer-primary-link"
+                            onClick={() => {
+                                setMobileMenu(false);
+                                onReportWaste();
+                            }}
                         >
-                            ✨ Features
-                        </a>
-
-                        <a
-                            href="#how-it-works"
-                            className="drawer-link"
-                            onClick={() => setMobileMenu(false)}
-                        >
-                            ⚙️ How It Works
-                        </a>
+                            <Camera size={18} />
+                            📷 Report Waste
+                        </button>
 
                         <button
                             className="drawer-link-btn"
@@ -160,16 +206,47 @@ function Home({
                                 onMyReports();
                             }}
                         >
+                            <FileText size={18} />
                             📋 My Reports
                         </button>
-                    </div>
+
+                        <a
+                            href="#leaderboard"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            <Trophy size={18} />
+                            🏆 Leaderboard
+                        </a>
+
+                        <a
+                            href="#how-it-works"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            <Sparkles size={18} />
+                            ⚙️ How It Works
+                        </a>
+
+                        <a
+                            href="#city-impact"
+                            className="drawer-link"
+                            onClick={() => setMobileMenu(false)}
+                        >
+                            <BarChart3 size={18} />
+                            📊 City Impact
+                        </a>
+                    </nav>
 
                     <div className="mobile-drawer-divider" />
 
                     {currentUser && (
                         <div className="mobile-drawer-user">
                             <div className="drawer-user-pill">
-                                👤 {currentUser.name || "User"} · {currentUser.role ? (currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1)) : "Citizen"}
+                                👤 {currentUser.name || "User"}
+                                <span className="drawer-role-tag">
+                                    {currentUser.role ? currentUser.role.toUpperCase() : "CITIZEN"}
+                                </span>
                             </div>
 
                             <div className="drawer-user-actions">
@@ -196,364 +273,310 @@ function Home({
                         </div>
                     )}
                 </div>
-            </div>
+            </aside>
 
-            {/* NAVBAR */}
+            {/* ============================================================
+                TOP NAVBAR (DESKTOP & MOBILE HEADER)
+               ============================================================ */}
             <header className="navbar">
                 <div className="nav-container">
 
-                    <div className="logo">
+                    <a href="#hero" className="logo" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                         <div className="logo-icon">
                             <Recycle size={22} />
                         </div>
-
                         <div>
-                            <span className="logo-name">
-                                CleanTrack
-                            </span>
-
-                            <span className="logo-ai">
-                                AI
-                            </span>
+                            <span className="logo-name">CleanTrack</span>
+                            <span className="logo-ai">AI</span>
                         </div>
-                    </div>
+                    </a>
 
-                    {/* DESKTOP NAVIGATION LINKS */}
+                    {/* DESKTOP NAVIGATION */}
                     <nav className="nav-links desktop-nav">
-
-                        <a href="#competition">
-                            🏆 Leaderboard
-                        </a>
-
-                        <a href="#features">
-                            Features
+                        <a href="#hero" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                            Home
                         </a>
 
                         <a href="#how-it-works">
                             How It Works
                         </a>
 
-                        {/* MY REPORTS */}
+                        <a href="#leaderboard">
+                            Leaderboard
+                        </a>
+
+                        <a href="#city-impact">
+                            City Impact
+                        </a>
+
                         <button
-                            className="nav-login"
+                            className="nav-secondary-btn"
                             onClick={onMyReports}
                         >
+                            <FileText size={15} />
                             My Reports
                         </button>
 
-                        {/* REPORT WASTE */}
                         <button
                             className="nav-report desktop-only-btn"
                             onClick={onReportWaste}
                         >
+                            <Camera size={16} />
                             Report Waste
-                            <ArrowRight size={16} />
+                            <ArrowRight size={15} />
                         </button>
 
-                        {/* USER PROFILE & LOGOUT */}
+                        {/* USER PROFILE & ACTIONS */}
                         {currentUser && (
-                            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginLeft: "10px" }}>
-                                <span style={{ fontSize: "12px", fontWeight: "700", color: "#166534", background: "#dcfce7", border: "1px solid #bbf7d0", padding: "5px 12px", borderRadius: "20px" }}>
-                                    👤 {currentUser.name}
+                            <div className="nav-user-cluster">
+                                <span className="nav-user-badge">
+                                    👤 {currentUser.name || "Citizen"}
                                 </span>
                                 <button
+                                    className="nav-pill-btn switch-pill"
                                     onClick={() => {
                                         logout();
                                         window.location.href = "/login";
                                     }}
-                                    style={{ padding: "6px 14px", borderRadius: "20px", background: "#e0f2fe", border: "1px solid #bae6fd", color: "#0369a1", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
+                                    title="Switch Role"
                                 >
                                     Switch Role
                                 </button>
                                 <button
+                                    className="nav-pill-btn logout-pill"
                                     onClick={logout}
-                                    style={{ padding: "6px 14px", borderRadius: "20px", background: "#f1f5f9", border: "1px solid #cbd5e1", color: "#334155", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}
+                                    title="Sign Out"
                                 >
                                     Logout
                                 </button>
                             </div>
                         )}
-
                     </nav>
 
+                    {/* MOBILE MENU TOGGLE */}
                     <button
                         className="menu-button"
                         onClick={() => setMobileMenu(!mobileMenu)}
                         aria-label="Toggle Navigation Menu"
                     >
-                        {mobileMenu ? <X size={22} /> : <Menu size={22} />}
+                        {mobileMenu ? <X size={24} /> : <Menu size={24} />}
                     </button>
 
                 </div>
             </header>
 
+            {/* ============================================================
+                MAIN CITIZEN CONTENT JOURNEY
+               ============================================================ */}
+            <main id="main-content">
 
-            {/* HERO */}
-            <main>
-
-                <section className="hero">
+                {/* ============================================================
+                    SECTION 1 — HERO ("What is CleanTrack AI?")
+                   ============================================================ */}
+                <section id="hero" className="hero-section">
                     <div className="hero-container">
 
                         <div className="hero-content">
 
-                            <div className="hero-badge">
-                                <Sparkles size={15} />
-                                CITY WASTE INTELLIGENCE
+                            <div className="hero-eyebrow">
+                                <Sparkles size={14} />
+                                <span>CITY WASTE INTELLIGENCE</span>
                             </div>
 
-                            <h1>
-                                Smarter Waste
+                            <h1 className="hero-headline">
+                                Make Your City Cleaner,
                                 <br />
-                                <span>
-                                    Management
-                                </span>
+                                <span className="hero-highlight">One Report at a Time.</span>
                             </h1>
 
                             <p className="hero-description">
-                                AI-powered waste reporting and real-time city cleanliness tracking.
+                                Report waste, let AI verify it, and track the cleanup in real-time.
                             </p>
 
-                            <div className="hero-buttons">
-
+                            {/* PRIMARY ACTION — SINGLE PROMINENT HERO CTA */}
+                            <div className="hero-actions">
                                 <button
-                                    className="primary-button hero-main-cta"
+                                    className="primary-hero-cta"
                                     onClick={onReportWaste}
+                                    id="hero-report-waste-btn"
                                 >
-                                    <Camera size={19} />
-                                    📷 Report Waste →
+                                    <Camera size={20} />
+                                    <span>📷 Report Waste</span>
+                                    <ArrowRight size={18} />
                                 </button>
 
-                                <a
-                                    href="#competition"
-                                    className="secondary-button hero-leaderboard-cta"
-                                    style={{ textDecoration: "none" }}
+                                <button
+                                    className="secondary-hero-btn"
+                                    onClick={onMyReports}
+                                    id="hero-my-reports-btn"
                                 >
-                                    <Trophy size={18} />
-                                    🏆 View Cleanliness Leaderboard →
-                                </a>
-
+                                    <FileText size={17} />
+                                    <span>View My Reports</span>
+                                    <ChevronRight size={16} />
+                                </button>
                             </div>
 
-                            <div className="hero-trust">
-
-                                <div className="trust-item">
-                                    <CheckCircle2 size={17} />
-                                    AI Verified Reports
+                            {/* TRUST INDICATORS */}
+                            <div className="hero-trust-bar">
+                                <div className="trust-badge">
+                                    <CheckCircle2 size={16} className="trust-icon" />
+                                    <span>AI Verified Reports</span>
                                 </div>
-
-                                <div className="trust-item">
-                                    <CheckCircle2 size={17} />
-                                    Real-time Tracking
+                                <div className="trust-badge">
+                                    <CheckCircle2 size={16} className="trust-icon" />
+                                    <span>Real-time Tracking</span>
                                 </div>
-
-                                <div className="trust-item">
-                                    <CheckCircle2 size={17} />
-                                    Smart Routes
+                                <div className="trust-badge">
+                                    <CheckCircle2 size={16} className="trust-icon" />
+                                    <span>Smart Routes</span>
                                 </div>
-
                             </div>
 
                         </div>
 
-
-                        {/* DASHBOARD PREVIEW */}
+                        {/* DESKTOP HERO VISUAL / LIVE CITY OVERVIEW */}
                         <div className="hero-visual">
-
-                            <div className="dashboard-window">
-
-                                <div className="window-header">
-
-                                    <div className="window-dots">
-                                        <span></span>
-                                        <span></span>
-                                        <span></span>
+                            <div className="dashboard-preview-card">
+                                <div className="preview-card-header">
+                                    <div className="window-controls">
+                                        <span className="dot red"></span>
+                                        <span className="dot yellow"></span>
+                                        <span className="dot green"></span>
                                     </div>
-
-                                    <div className="window-title">
+                                    <div className="preview-header-title">
                                         City Waste Intelligence
                                     </div>
-
+                                    <div className="live-status-pill">
+                                        <span className="pulse-dot"></span>
+                                        LIVE
+                                    </div>
                                 </div>
 
-
-                                <div className="mini-dashboard">
-
-                                    <div className="dashboard-top">
-
+                                <div className="preview-card-body">
+                                    <div className="preview-overview-row">
                                         <div>
-                                            <p className="small-label">
-                                                CITY OVERVIEW
-                                            </p>
-
-                                            <h3>
-                                                Waste Management
-                                            </h3>
+                                            <span className="preview-micro-label">MUNICIPAL OVERVIEW</span>
+                                            <h4 className="preview-city-title">Civic Cleanliness Network</h4>
                                         </div>
-
-                                        <div className="status-pill">
-                                            <span></span>
-                                            Live
-                                        </div>
-
                                     </div>
 
-
-                                    <div className="stats-grid">
-
-                                        <div className="mini-stat">
-
-                                            <div className="stat-icon green">
+                                    <div className="preview-stats-grid">
+                                        <div className="preview-stat-box">
+                                            <div className="stat-icon-wrap green">
                                                 <Recycle size={18} />
                                             </div>
-
                                             <div>
-                                                <strong>
-                                                    {reports.length}
-                                                </strong>
-
-                                                <span>
-                                                    Reports
-                                                </span>
+                                                <strong className="stat-value">{reports.length}</strong>
+                                                <span className="stat-label">Total Reports</span>
                                             </div>
-
                                         </div>
 
-
-                                        <div className="mini-stat">
-
-                                            <div className="stat-icon blue">
+                                        <div className="preview-stat-box">
+                                            <div className="stat-icon-wrap blue">
                                                 <Truck size={18} />
                                             </div>
-
                                             <div>
-                                                <strong>
-                                                    1
-                                                </strong>
-
-                                                <span>
-                                                    Vehicles
-                                                </span>
+                                                <strong className="stat-value">{cityImpactStats.collected}</strong>
+                                                <span className="stat-label">Collected</span>
                                             </div>
-
                                         </div>
 
-
-                                        <div className="mini-stat">
-
-                                            <div className="stat-icon orange">
+                                        <div className="preview-stat-box">
+                                            <div className="stat-icon-wrap amber">
                                                 <MapPin size={18} />
                                             </div>
-
                                             <div>
-                                                <strong>
-                                                    5
-                                                </strong>
-
-                                                <span>
-                                                    Sectors
-                                                </span>
+                                                <strong className="stat-value">5</strong>
+                                                <span className="stat-label">Sectors Monitored</span>
                                             </div>
-
                                         </div>
-
                                     </div>
 
+                                    <div className="preview-card-footer">
+                                        <ShieldCheck size={14} />
+                                        <span>AI verifies detection categories & severity automatically</span>
+                                    </div>
                                 </div>
-
                             </div>
-
                         </div>
 
                     </div>
                 </section>
 
 
-                {/* ==========================================================================
-                    🏆 CITIZEN CLEANPOINTS REWARDS & COMMUNITY LEADERBOARD
-                   ========================================================================== */}
-                <section className="cleanpoints-rewards-section" style={{ padding: "40px 20px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                    <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "20px", marginBottom: "30px" }}>
+                {/* ============================================================
+                    SECTION 2 — USER PROGRESS ("What have I achieved?")
+                   ============================================================ */}
+                <section id="user-progress" className="citizen-progress-section">
+                    <div className="section-container">
 
-                            {/* TOTAL CLEANPOINTS CARD */}
-                            <div style={{ background: "linear-gradient(135deg, #15803d 0%, #16a34a 100%)", color: "#ffffff", padding: "24px", borderRadius: "20px", boxShadow: "0 10px 25px rgba(22, 163, 74, 0.25)" }}>
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                    <span style={{ fontSize: "12px", textTransform: "uppercase", fontWeight: "800", letterSpacing: "1px", background: "rgba(255,255,255,0.2)", padding: "4px 10px", borderRadius: "12px" }}>
-                                        🏆 CleanPoints Rewards
-                                    </span>
-                                    <span style={{ fontSize: "20px" }}>🌟</span>
-                                </div>
-
-                                <div style={{ margin: "20px 0 10px" }}>
-                                    <span style={{ fontSize: "46px", fontWeight: "900", lineHeight: "1" }}>{citizenPoints}</span>
-                                    <span style={{ fontSize: "16px", fontWeight: "700", marginLeft: "6px" }}>pts</span>
-                                </div>
-
-                                <p style={{ fontSize: "13px", opacity: 0.9, margin: 0, lineHeight: "1.4" }}>
-                                    +10 CleanPoints awarded for every municipally verified waste report.
-                                </p>
-
-                                <div style={{ display: "flex", gap: "16px", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid rgba(255,255,255,0.2)", fontSize: "12px" }}>
-                                    <div>
-                                        Verified Reports: <strong>{verifiedCount}</strong>
+                        <div className="user-progress-card">
+                            <div className="user-progress-header">
+                                <div className="user-info-left">
+                                    <div className="user-avatar-circle">
+                                        👤
                                     </div>
                                     <div>
-                                        Points Earned: <strong>{citizenPoints} pts</strong>
+                                        <div className="user-welcome-label">CITIZEN PARTICIPATION</div>
+                                        <h3 className="user-welcome-name">
+                                            Welcome back, {currentUser?.name || "Citizen"}
+                                        </h3>
+                                        <span className="user-role-badge">
+                                            🛡️ Verified Citizen Contributor
+                                        </span>
                                     </div>
+                                </div>
+
+                                <div className="user-quick-cta">
+                                    <button className="progress-report-btn" onClick={onReportWaste}>
+                                        <Camera size={16} />
+                                        <span>New Report</span>
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* CLEANPOINTS REWARD EXPLANATION & HISTORY */}
-                            <div style={{ background: "#ffffff", padding: "24px", borderRadius: "20px", border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(0,0,0,0.03)" }}>
-                                <h3 style={{ fontSize: "16px", fontWeight: "800", color: "#0f172a", margin: "0 0 12px" }}>
-                                    📜 Point History Log
-                                </h3>
-
-                                {pointHistory.length === 0 ? (
-                                    <p style={{ fontSize: "13px", color: "#64748b", margin: 0, lineHeight: "1.5" }}>
-                                        No verified reports yet. Submit a report and once verified by municipal staff, you earn <strong>+10 CleanPoints</strong>!
+                            <div className="user-metrics-row">
+                                <div className="user-metric-tile highlight-green">
+                                    <div className="metric-top">
+                                        <span className="metric-label">⭐ CLEANPOINTS</span>
+                                        <Award size={18} className="metric-icon" />
+                                    </div>
+                                    <div className="metric-value-wrap">
+                                        <strong className="metric-value">{citizenPoints}</strong>
+                                        <span className="metric-unit">pts</span>
+                                    </div>
+                                    <p className="metric-hint">
+                                        +10 CleanPoints per verified report
                                     </p>
-                                ) : (
-                                    <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "150px", overflowY: "auto" }}>
-                                        {pointHistory.map((item) => (
-                                            <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f8fafc", padding: "8px 12px", borderRadius: "10px", border: "1px solid #f1f5f9" }}>
-                                                <div>
-                                                    <strong style={{ fontSize: "12.5px", color: "#166534", display: "block" }}>{item.title}</strong>
-                                                    <span style={{ fontSize: "11px", color: "#64748b" }}>{item.date}</span>
-                                                </div>
-                                                <span style={{ fontSize: "13px", fontWeight: "800", color: "#16a34a", background: "#dcfce7", padding: "2px 8px", borderRadius: "10px" }}>
-                                                    {item.points}
-                                                </span>
-                                            </div>
-                                        ))}
+                                </div>
+
+                                <div className="user-metric-tile">
+                                    <div className="metric-top">
+                                        <span className="metric-label">📋 MY REPORTS</span>
+                                        <FileText size={18} className="metric-icon text-blue" />
                                     </div>
-                                )}
-                            </div>
-
-                        </div>
-
-                        {/* COMMUNITY CLEANPOINTS LEADERBOARD */}
-                        <div style={{ background: "#ffffff", padding: "24px", borderRadius: "20px", border: "1px solid #e2e8f0" }}>
-                            <div style={{ marginBottom: "16px" }}>
-                                <span style={{ fontSize: "11px", textTransform: "uppercase", fontWeight: "800", color: "#16a34a", letterSpacing: "0.5px" }}>
-                                    CITIZEN COMMUNITY RANKINGS
-                                </span>
-                                <h3 style={{ fontSize: "18px", fontWeight: "800", color: "#0f172a", margin: "4px 0 0" }}>
-                                    🏆 Community CleanPoints Leaderboard
-                                </h3>
-                            </div>
-
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-                                {communityLeaderboard.slice(0, 5).map((user) => (
-                                    <div key={user.id} style={{ display: "flex", alignItems: "center", gap: "12px", background: user.id === currentUser?.id ? "#f0fdf4" : "#f8fafc", padding: "10px 14px", borderRadius: "14px", border: user.id === currentUser?.id ? "1.5px solid #86efac" : "1px solid #e2e8f0" }}>
-                                        <span style={{ fontSize: "18px" }}>{user.rankMedal}</span>
-                                        <div style={{ flex: 1 }}>
-                                            <strong style={{ fontSize: "13.5px", color: "#0f172a", display: "block" }}>{user.name}</strong>
-                                            <span style={{ fontSize: "11.5px", color: "#64748b" }}>{user.verifiedCount} verified reports</span>
-                                        </div>
-                                        <strong style={{ fontSize: "14px", color: "#16a34a" }}>{user.points} pts</strong>
+                                    <div className="metric-value-wrap">
+                                        <strong className="metric-value">{userReports.length}</strong>
+                                        <span className="metric-unit">submitted</span>
                                     </div>
-                                ))}
+                                    <p className="metric-hint">
+                                        {verifiedCount} municipally verified
+                                    </p>
+                                </div>
+
+                                <div className="user-metric-tile">
+                                    <div className="metric-top">
+                                        <span className="metric-label">🏆 COMMUNITY RANK</span>
+                                        <Trophy size={18} className="metric-icon text-amber" />
+                                    </div>
+                                    <div className="metric-value-wrap">
+                                        <strong className="metric-value">{userRankInfo.rankMedal}</strong>
+                                        <span className="metric-unit">Position</span>
+                                    </div>
+                                    <p className="metric-hint">
+                                        Based on verified contributions
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
@@ -561,37 +584,198 @@ function Home({
                 </section>
 
 
-                {/* ==========================================================================
-                    🏆 PUBLIC CITIZEN CLEANLINESS COMPETITION SECTION
-                   ========================================================================== */}
-                <section id="competition" className="citizen-competition-section">
-                    <div className="competition-container">
+                {/* ============================================================
+                    SECTION 3 — HOW IT WORKS ("How does it work?")
+                   ============================================================ */}
+                <section id="how-it-works" className="how-it-works-section">
+                    <div className="section-container">
 
-                        {/* HEADER BLOCK */}
-                        <div className="competition-header-block">
-                            <div className="competition-title-pill">
-                                <Trophy size={16} />
-                                CIVIC CLEANLINESS COMPETITION
+                        <div className="section-heading-center">
+                            <span className="section-eyebrow">SIMPLE 3-STEP PROCESS</span>
+                            <h2 className="section-title">How CleanTrack Works</h2>
+                            <p className="section-subtitle">
+                                From your camera to verified municipal cleanup in three clear steps.
+                            </p>
+                        </div>
+
+                        <div className="steps-grid-3">
+                            <div className="step-card">
+                                <div className="step-badge-number">1</div>
+                                <div className="step-icon-wrap">
+                                    <Camera size={26} />
+                                </div>
+                                <h3 className="step-title">1. Report</h3>
+                                <p className="step-text">
+                                    Take or upload a photo of waste with automatic GPS coordinates.
+                                </p>
                             </div>
-                            <h2>🏆 Cleanliness Competition</h2>
-                            <p>See how your area is performing based on municipally verified waste clearance.</p>
 
-                            {/* TIMEFRAME FILTERS */}
-                            <div className="citizen-timeframe-bar">
+                            <div className="step-card">
+                                <div className="step-badge-number">2</div>
+                                <div className="step-icon-wrap">
+                                    <Sparkles size={26} />
+                                </div>
+                                <h3 className="step-title">2. AI Verify</h3>
+                                <p className="step-text">
+                                    Our AI analyzes the image, identifies waste categories, and assesses severity.
+                                </p>
+                            </div>
+
+                            <div className="step-card">
+                                <div className="step-badge-number">3</div>
+                                <div className="step-icon-wrap">
+                                    <Truck size={26} />
+                                </div>
+                                <h3 className="step-title">3. Track & Improve</h3>
+                                <p className="step-text">
+                                    Municipal drivers collect the waste and you track the live resolution progress.
+                                </p>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+
+                {/* ============================================================
+                    SECTION 4 — YOUR RECENT REPORTS ("What happened to my reports?")
+                   ============================================================ */}
+                <section id="recent-reports" className="recent-reports-section">
+                    <div className="section-container">
+
+                        <div className="section-heading-flex">
+                            <div>
+                                <span className="section-eyebrow">ACTIVITY LOG</span>
+                                <h2 className="section-title">Your Recent Reports</h2>
+                                <p className="section-subtitle">
+                                    Track the status and AI analysis of your submitted waste reports.
+                                </p>
+                            </div>
+
+                            {userReports.length > 0 && (
+                                <button className="view-all-reports-btn" onClick={onMyReports}>
+                                    <span>View All ({userReports.length})</span>
+                                    <ArrowRight size={16} />
+                                </button>
+                            )}
+                        </div>
+
+                        {userReports.length === 0 ? (
+                            /* USEFUL EMPTY STATE */
+                            <div className="reports-empty-card">
+                                <div className="empty-icon-bubble">
+                                    <Camera size={32} />
+                                </div>
+                                <h3>No reports yet.</h3>
+                                <p>Help keep your city clean by reporting the first one.</p>
+                                <button className="primary-hero-cta" onClick={onReportWaste} style={{ marginTop: "16px" }}>
+                                    <Camera size={18} />
+                                    <span>📷 Report Waste</span>
+                                </button>
+                            </div>
+                        ) : (
+                            /* COMPACT RECENT REPORT CARDS */
+                            <div className="recent-reports-grid">
+                                {userReports.slice(0, 3).map((report) => {
+                                    const isVerified = report.verificationStatus === "verified";
+                                    const isCollected = report.status === "collected";
+
+                                    return (
+                                        <div
+                                            key={report.id}
+                                            className="recent-report-card"
+                                            onClick={() => setSelectedReportModal(report)}
+                                        >
+                                            <div className="report-card-thumb">
+                                                {report.image ? (
+                                                    <img src={report.image} alt={report.category || "Waste report"} />
+                                                ) : (
+                                                    <div className="no-thumb-placeholder">
+                                                        <Recycle size={24} />
+                                                    </div>
+                                                )}
+                                                <span className={`severity-tag ${report.severity ? report.severity.toLowerCase() : "low"}`}>
+                                                    {report.severity || "Low"}
+                                                </span>
+                                            </div>
+
+                                            <div className="report-card-info">
+                                                <div className="report-card-id-row">
+                                                    <span className="report-id-text">{report.id}</span>
+                                                    <span className="report-date-text">
+                                                        <Clock size={12} />
+                                                        {formatDate(report.createdAt)}
+                                                    </span>
+                                                </div>
+
+                                                <h4 className="report-category-name">
+                                                    {report.category || "Waste Spot"}
+                                                </h4>
+
+                                                <div className="report-status-badge-wrap">
+                                                    {isVerified ? (
+                                                        <span className="status-pill verified">
+                                                            <CheckCircle2 size={13} />
+                                                            AI Verified (+10 pts)
+                                                        </span>
+                                                    ) : isCollected ? (
+                                                        <span className="status-pill collected">
+                                                            <Truck size={13} />
+                                                            Waste Collected
+                                                        </span>
+                                                    ) : (
+                                                        <span className="status-pill pending">
+                                                            <Clock size={13} />
+                                                            Pending Verification
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="report-card-action-row">
+                                                    <span className="view-link-text">
+                                                        View Report Details <ArrowRight size={14} />
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                    </div>
+                </section>
+
+
+                {/* ============================================================
+                    SECTION 5 — LEADERBOARD ("How am I doing compared to others?")
+                   ============================================================ */}
+                <section id="leaderboard" className="citizen-leaderboard-section">
+                    <div className="section-container">
+
+                        <div className="section-heading-center">
+                            <span className="section-eyebrow">COMMUNITY ENGAGEMENT</span>
+                            <h2 className="section-title">Cleanliness Leaderboard</h2>
+                            <p className="section-subtitle">
+                                See how citizens and city sectors are contributing to a cleaner city.
+                            </p>
+
+                            {/* TIMEFRAME SELECTOR */}
+                            <div className="timeframe-switch-bar">
                                 <button
-                                    className={`timeframe-pill-btn ${timeframe === "week" ? "active" : ""}`}
+                                    className={`timeframe-switch-btn ${timeframe === "week" ? "active" : ""}`}
                                     onClick={() => setTimeframe("week")}
                                 >
                                     This Week
                                 </button>
                                 <button
-                                    className={`timeframe-pill-btn ${timeframe === "month" ? "active" : ""}`}
+                                    className={`timeframe-switch-btn ${timeframe === "month" ? "active" : ""}`}
                                     onClick={() => setTimeframe("month")}
                                 >
                                     This Month
                                 </button>
                                 <button
-                                    className={`timeframe-pill-btn ${timeframe === "all" ? "active" : ""}`}
+                                    className={`timeframe-switch-btn ${timeframe === "all" ? "active" : ""}`}
                                     onClick={() => setTimeframe("all")}
                                 >
                                     All Time
@@ -599,329 +783,440 @@ function Home({
                             </div>
                         </div>
 
-
-                        {/* CURRENT USER'S AREA HIGHLIGHT */}
-                        {userAreaItem ? (
-                            <div className="user-area-banner">
-                                <div className="user-area-left">
-                                    <MapPin size={22} style={{ color: "#16a34a" }} />
+                        {/* USER'S AREA HIGHLIGHT IF GEOLOCATION DETECTED */}
+                        {userAreaItem && (
+                            <div className="user-area-spotlight-card">
+                                <div className="spotlight-left">
+                                    <MapPin size={22} className="text-green" />
                                     <div>
-                                        <span className="user-area-label">📍 YOUR AREA</span>
-                                        <h4 className="user-area-name">{userAreaItem.name} ({userAreaItem.subtitle})</h4>
+                                        <span className="spotlight-label">📍 YOUR LOCAL AREA</span>
+                                        <h4 className="spotlight-name">{userAreaItem.name} ({userAreaItem.subtitle})</h4>
                                     </div>
                                 </div>
-                                <div className="user-area-score">
-                                    <span>{userAreaItem.stats.score}% Clean</span>
-                                    <span>{userAreaItem.stats.levelObj.emoji}</span>
+                                <div className="spotlight-right">
+                                    <span className="spotlight-score">{userAreaItem.stats.score}% Clean</span>
+                                    <span className="spotlight-emoji">{userAreaItem.stats.levelObj.emoji}</span>
                                 </div>
-                            </div>
-                        ) : (
-                            <div className="user-area-banner location-disabled">
-                                <MapPin size={18} />
-                                <span>Enable location to see your area's ranking.</span>
                             </div>
                         )}
 
+                        <div className="leaderboard-dual-grid">
 
-                        {/* MOST IMPROVED AREA SPOTLIGHT */}
-                        {mostImproved && (
-                            <div className="most-improved-banner">
-                                <div className="improved-label">
-                                    <Flame size={15} />
-                                    MOST IMPROVED AREA
-                                </div>
-                                <div className="improved-flex">
-                                    <div className="improved-title">
-                                        <h3>🔥 {mostImproved.name}</h3>
-                                        <p>{mostImproved.subtitle}</p>
+                            {/* TOP CITIZENS CLEANPOINTS PREVIEW */}
+                            <div className="leaderboard-box">
+                                <div className="box-header">
+                                    <div className="box-header-title">
+                                        <Trophy size={18} className="text-amber" />
+                                        <h3>Top Citizen Contributors</h3>
                                     </div>
-                                    <div className="improved-stat-pill">
-                                        <span>Improvement Trend</span>
+                                    <span className="box-header-badge">Points Ranking</span>
+                                </div>
+
+                                <div className="citizen-ranking-list">
+                                    {communityLeaderboard.slice(0, 4).map((user) => {
+                                        const isCurrentUser = user.id === currentUser?.id;
+
+                                        return (
+                                            <div
+                                                key={user.id}
+                                                className={`citizen-rank-row ${isCurrentUser ? "is-current-user" : ""}`}
+                                            >
+                                                <div className="rank-medal">{user.rankMedal}</div>
+                                                <div className="rank-user-info">
+                                                    <strong className="rank-user-name">
+                                                        {user.name} {isCurrentUser && <span className="you-pill">You</span>}
+                                                    </strong>
+                                                    <span className="rank-user-reports">
+                                                        {user.verifiedCount} verified reports
+                                                    </span>
+                                                </div>
+                                                <div className="rank-points">
+                                                    <strong>{user.points}</strong>
+                                                    <span>pts</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* SECTOR CLEANLINESS RANKINGS */}
+                            <div className="leaderboard-box">
+                                <div className="box-header">
+                                    <div className="box-header-title">
+                                        <MapPin size={18} className="text-green" />
+                                        <h3>Sector Cleanliness Scores</h3>
+                                    </div>
+                                    <span className="box-header-badge">Area Health</span>
+                                </div>
+
+                                <div className="sector-ranking-list">
+                                    {leaderboard.slice(0, 4).map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className="sector-rank-row"
+                                            onClick={() => setSelectedAreaModal(item)}
+                                        >
+                                            <div className="sector-rank-badge">{item.rankMedal}</div>
+                                            <div className="sector-info">
+                                                <strong className="sector-name">{item.name}</strong>
+                                                <span className="sector-subtitle">{item.subtitle}</span>
+                                            </div>
+                                            <div className="sector-score-block">
+                                                <span
+                                                    className="sector-score-num"
+                                                    style={{ color: item.stats?.levelObj?.color || "#16a34a" }}
+                                                >
+                                                    {item.stats?.score ?? 100}%
+                                                </span>
+                                                <span className="sector-status-pill">
+                                                    {item.stats?.levelObj?.emoji || "🟢"} {item.stats?.levelObj?.level || "Clean"}
+                                                </span>
+                                            </div>
+                                            <ChevronRight size={16} className="sector-arrow" />
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                        </div>
+
+                        {/* MOST IMPROVED AREA SPOTLIGHT IF AVAILABLE */}
+                        {mostImproved && (
+                            <div className="most-improved-strip">
+                                <div className="improved-badge-tag">
+                                    <Flame size={14} />
+                                    <span>MOST IMPROVED SECTOR</span>
+                                </div>
+                                <div className="improved-details">
+                                    <div>
+                                        <h4>🔥 {mostImproved.name} ({mostImproved.subtitle})</h4>
+                                        <p>Rapid municipal clearance & active citizen reporting</p>
+                                    </div>
+                                    <div className="improved-trend-pill">
+                                        <span>Trend</span>
                                         <strong>{mostImproved.trendText}</strong>
                                     </div>
                                 </div>
                             </div>
                         )}
 
-
-                        {/* LEADERBOARD CARDS LIST */}
-                        <div className="leaderboard-cards-list">
-                            {leaderboard.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className={`leaderboard-row-card rank-${item.rank}`}
-                                    onClick={() => setSelectedAreaModal(item)}
-                                >
-                                    <div className="rank-left">
-                                        <div className="rank-medal-badge">
-                                            {item.rankMedal}
-                                        </div>
-                                        <div className="zone-title-block">
-                                            <h4>{item.name}</h4>
-                                            <p>{item.subtitle}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="rank-right">
-                                        <div className="score-display-block">
-                                            <div className="score-number" style={{ color: item.stats?.levelObj?.color || "#16a34a" }}>
-                                                {item.stats?.score ?? 100}%
-                                            </div>
-                                            <div className="score-status-text" style={{ color: item.stats?.levelObj?.color || "#16a34a" }}>
-                                                {item.stats?.levelObj?.emoji || "🟢"} {item.stats?.levelObj?.level || "Clean"}
-                                            </div>
-                                        </div>
-                                        <div className="view-details-arrow">
-                                            <ChevronRight size={18} />
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-
-
-                        {/* CIVIC TRUST FOOTER STATEMENT */}
-                        <div className="civic-trust-note">
+                        <div className="civic-trust-footer">
                             <ShieldCheck size={16} />
-                            <span>Cleanliness scores are based on waste reports verified through the municipal collection process.</span>
+                            <span>Scores and CleanPoints are computed transparently from municipally verified waste clearance.</span>
                         </div>
 
                     </div>
                 </section>
 
 
-                {/* AREA DETAILS MODAL */}
-                {selectedAreaModal && (
-                    <div className="citizen-modal-overlay" onClick={() => setSelectedAreaModal(null)}>
-                        <div className="citizen-area-modal" onClick={(e) => e.stopPropagation()}>
-                            <button className="modal-close-btn" onClick={() => setSelectedAreaModal(null)}>×</button>
+                {/* ============================================================
+                    SECTION 6 — CITY IMPACT ("Is this actually helping my city?")
+                   ============================================================ */}
+                <section id="city-impact" className="city-impact-section">
+                    <div className="section-container">
 
-                            <div className="modal-header-area">
-                                <h3>AREA: {selectedAreaModal.name}</h3>
-                                <p>{selectedAreaModal.subtitle}</p>
+                        <div className="section-heading-center">
+                            <span className="section-eyebrow">CITY WASTE INTELLIGENCE</span>
+                            <h2 className="section-title">Your City's Impact</h2>
+                            <p className="section-subtitle">
+                                Every verified report helps municipal teams identify and resolve waste problems across your city.
+                            </p>
+                        </div>
+
+                        <div className="impact-stats-grid">
+                            <div className="impact-stat-card">
+                                <div className="impact-card-icon green">
+                                    <Recycle size={24} />
+                                </div>
+                                <strong className="impact-stat-number">{cityImpactStats.total}</strong>
+                                <span className="impact-stat-title">Reports Submitted</span>
+                                <p className="impact-stat-desc">Citizen waste reports logged into the AI network</p>
                             </div>
 
-                            <div
-                                className="modal-score-hero"
-                                style={{
-                                    background: selectedAreaModal.stats?.levelObj?.badgeBg || "#f0fdf4",
-                                    color: selectedAreaModal.stats?.levelObj?.color || "#16a34a",
-                                }}
+                            <div className="impact-stat-card">
+                                <div className="impact-card-icon blue">
+                                    <Truck size={24} />
+                                </div>
+                                <strong className="impact-stat-number">{cityImpactStats.collected}</strong>
+                                <span className="impact-stat-title">Waste Collected</span>
+                                <p className="impact-stat-desc">Cleared by municipal collection drivers</p>
+                            </div>
+
+                            <div className="impact-stat-card">
+                                <div className="impact-card-icon amber">
+                                    <CheckCircle2 size={24} />
+                                </div>
+                                <strong className="impact-stat-number">{cityImpactStats.verified}</strong>
+                                <span className="impact-stat-title">Municipally Verified</span>
+                                <p className="impact-stat-desc">Confirmed clean by municipal authority</p>
+                            </div>
+
+                            <div className="impact-stat-card">
+                                <div className="impact-card-icon purple">
+                                    <MapPin size={24} />
+                                </div>
+                                <strong className="impact-stat-number">5</strong>
+                                <span className="impact-stat-title">Sectors Monitored</span>
+                                <p className="impact-stat-desc">Active municipal coverage zones</p>
+                            </div>
+                        </div>
+
+                        <div className="impact-statement-banner">
+                            <div className="statement-icon">
+                                <ShieldCheck size={28} />
+                            </div>
+                            <div className="statement-text">
+                                <h4>Civic Partnership in Action</h4>
+                                <p>
+                                    When citizens report waste, CleanTrack AI optimizes driver collection routes and alerts municipal supervisors, reducing clearing time and improving urban cleanliness.
+                                </p>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+
+                {/* ============================================================
+                    SECTION 7 — FINAL CTA ("What should I do next?")
+                   ============================================================ */}
+                <section className="final-cta-section">
+                    <div className="section-container">
+                        <div className="final-cta-card">
+                            <div className="cta-icon-wrap">
+                                <Recycle size={32} />
+                            </div>
+
+                            <h2 className="cta-headline">
+                                See waste?
+                                <br />
+                                <span>Help your city.</span>
+                            </h2>
+
+                            <p className="cta-subtext">
+                                Capture a photo of waste in your neighborhood. AI will detect the categories and dispatch municipal teams.
+                            </p>
+
+                            {/* SECOND AND FINAL REPORT WASTE CTA ON THE PAGE */}
+                            <button
+                                className="primary-hero-cta final-cta-btn"
+                                onClick={onReportWaste}
+                                id="footer-report-waste-btn"
                             >
-                                <div>
-                                    <span style={{ fontSize: "12px", textTransform: "uppercase", fontWeight: "700" }}>
-                                        Cleanliness Score
-                                    </span>
-                                    <br />
-                                    <strong>{selectedAreaModal.stats?.score ?? 100}%</strong>
-                                </div>
-                                <span style={{ fontSize: "32px" }}>{selectedAreaModal.stats?.levelObj?.emoji || "🟢"}</span>
-                            </div>
-
-                            <div className="modal-metrics-grid">
-                                <div className="modal-metric-card">
-                                    <span>Leaderboard Rank</span>
-                                    <strong>{selectedAreaModal.rankMedal} Position</strong>
-                                </div>
-                                <div className="modal-metric-card">
-                                    <span>Verified Reports</span>
-                                    <strong>{selectedAreaModal.stats.verifiedCount} Reports</strong>
-                                </div>
-                                <div className="modal-metric-card">
-                                    <span>High Severity</span>
-                                    <strong style={{ color: "#dc2626" }}>{selectedAreaModal.stats.highCount} Reports</strong>
-                                </div>
-                                <div className="modal-metric-card">
-                                    <span>Medium Severity</span>
-                                    <strong style={{ color: "#d97706" }}>{selectedAreaModal.stats.mediumCount} Reports</strong>
-                                </div>
-                                <div className="modal-metric-card">
-                                    <span>Low Severity</span>
-                                    <strong style={{ color: "#16a34a" }}>{selectedAreaModal.stats.lowCount} Reports</strong>
-                                </div>
-                                <div className="modal-metric-card">
-                                    <span>Collection Rate</span>
-                                    <strong>{selectedAreaModal.stats.collectionRate}%</strong>
-                                </div>
-                            </div>
-
-                            <div style={{ textAlign: "center", fontSize: "13px", color: "#64748b", marginTop: "12px" }}>
-                                Trend: <strong style={{ color: "#0f172a" }}>{selectedAreaModal.trendText}</strong>
-                            </div>
+                                <Camera size={20} />
+                                <span>📷 Report Waste</span>
+                                <ArrowRight size={18} />
+                            </button>
                         </div>
-                    </div>
-                )}
-
-
-                {/* FEATURES SECTION */}
-                <section id="features" className="features-section">
-                    <div className="section-header">
-                        <p className="small-label">POWERFUL FEATURES</p>
-                        <h2>Designed for Modern Cities</h2>
-                    </div>
-
-                    <div className="features-grid">
-                        <FeatureCard
-                            icon={<Camera size={22} />}
-                            number="01"
-                            title="Instant Waste Reporting"
-                            description="Take a photo and let AI automatically detect waste categories and severity."
-                            onClick={onReportWaste}
-                        />
-
-                        <FeatureCard
-                            icon={<Truck size={22} />}
-                            number="02"
-                            title="Driver Route Optimization"
-                            description="AI prioritized collection routes based on waste severity and road proximity."
-                        />
-
-                        <FeatureCard
-                            icon={<MapPin size={22} />}
-                            number="03"
-                            title="Admin Fleet Dispatch"
-                            description="Live vehicle tracking and municipal verification authority."
-                        />
-                    </div>
-                </section>
-
-
-                {/* HOW IT WORKS */}
-                <section id="how-it-works" className="how-section">
-                    <div className="section-header">
-                        <p className="small-label">SIMPLE PROCESS</p>
-                        <h2>How CleanTrack Works</h2>
-                    </div>
-
-                    <div className="steps-container">
-                        <Step
-                            number="01"
-                            title="Citizen Reports"
-                            text="Citizens capture a photo of waste with GPS location."
-                        />
-
-                        <div className="step-line"></div>
-
-                        <Step
-                            number="02"
-                            title="AI Analysis"
-                            text="YOLO model detects waste and assigns severity level."
-                        />
-
-                        <div className="step-line"></div>
-
-                        <Step
-                            number="03"
-                            title="Driver Collects"
-                            text="Drivers receive optimized routes to pick up waste."
-                        />
-
-                        <div className="step-line"></div>
-
-                        <Step
-                            number="04"
-                            title="Municipal Verification"
-                            text="Municipal verification confirms clearance and updates public rankings."
-                        />
-                    </div>
-                </section>
-
-
-                {/* CTA */}
-                <section className="cta-section">
-                    <div className="cta-content">
-                        <div className="cta-icon">
-                            <Recycle size={28} />
-                        </div>
-
-                        <h2>
-                            Let's build a
-                            <br />
-                            <span>cleaner city together.</span>
-                        </h2>
-
-                        <p>
-                            Every report helps us understand the city better and make waste collection smarter.
-                        </p>
-
-                        <button
-                            className="primary-button"
-                            onClick={onReportWaste}
-                        >
-                            <Camera size={19} />
-                            Report Waste
-                            <ArrowRight size={17} />
-                        </button>
                     </div>
                 </section>
 
             </main>
 
-
-            {/* FOOTER */}
-            <footer>
+            {/* ============================================================
+                FOOTER
+               ============================================================ */}
+            <footer className="citizen-footer">
                 <div className="footer-container">
-                    <div className="logo">
-                        <div className="logo-icon">
-                            <Recycle size={20} />
+                    <div className="footer-brand">
+                        <div className="logo">
+                            <div className="logo-icon">
+                                <Recycle size={20} />
+                            </div>
+                            <div>
+                                <span className="logo-name">CleanTrack</span>
+                                <span className="logo-ai">AI</span>
+                            </div>
                         </div>
-                        <div>
-                            <span className="logo-name">CleanTrack</span>
-                            <span className="logo-ai">AI</span>
-                        </div>
+                        <p className="footer-tagline">City Waste Intelligence & AI Verification.</p>
                     </div>
-                    <p>Smart technology for cleaner cities.</p>
-                    <span className="footer-copy">© 2026 CleanTrack AI</span>
+
+                    <div className="footer-meta">
+                        <span>© 2026 CleanTrack AI. All rights reserved.</span>
+                    </div>
                 </div>
             </footer>
+
+            {/* ============================================================
+                MOBILE BOTTOM NAVIGATION (APP-LIKE EXPERIENCE)
+               ============================================================ */}
+            <nav className="mobile-bottom-nav" aria-label="Mobile Quick Navigation">
+                <a
+                    href="#hero"
+                    className="bottom-nav-item"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                >
+                    <HomeIcon size={20} />
+                    <span>Home</span>
+                </a>
+
+                <button
+                    className="bottom-nav-item bottom-report-action"
+                    onClick={onReportWaste}
+                    aria-label="Report Waste"
+                >
+                    <div className="bottom-report-circle">
+                        <Camera size={22} />
+                    </div>
+                    <span className="bottom-report-label">Report</span>
+                </button>
+
+                <button
+                    className="bottom-nav-item"
+                    onClick={onMyReports}
+                >
+                    <FileText size={20} />
+                    <span>Reports</span>
+                </button>
+
+                <a
+                    href="#leaderboard"
+                    className="bottom-nav-item"
+                >
+                    <Trophy size={20} />
+                    <span>Ranking</span>
+                </a>
+            </nav>
+
+            {/* ============================================================
+                AREA DETAILS MODAL
+               ============================================================ */}
+            {selectedAreaModal && (
+                <div className="citizen-modal-overlay" onClick={() => setSelectedAreaModal(null)}>
+                    <div className="citizen-area-modal" onClick={(e) => e.stopPropagation()}>
+                        <button className="modal-close-btn" onClick={() => setSelectedAreaModal(null)} aria-label="Close modal">×</button>
+
+                        <div className="modal-header-area">
+                            <span className="modal-eyebrow">SECTOR INTELLIGENCE</span>
+                            <h3>{selectedAreaModal.name}</h3>
+                            <p>{selectedAreaModal.subtitle}</p>
+                        </div>
+
+                        <div
+                            className="modal-score-hero"
+                            style={{
+                                background: selectedAreaModal.stats?.levelObj?.badgeBg || "#f0fdf4",
+                                color: selectedAreaModal.stats?.levelObj?.color || "#16a34a",
+                            }}
+                        >
+                            <div>
+                                <span style={{ fontSize: "12px", textTransform: "uppercase", fontWeight: "700" }}>
+                                    Cleanliness Score
+                                </span>
+                                <br />
+                                <strong>{selectedAreaModal.stats?.score ?? 100}%</strong>
+                            </div>
+                            <span style={{ fontSize: "32px" }}>{selectedAreaModal.stats?.levelObj?.emoji || "🟢"}</span>
+                        </div>
+
+                        <div className="modal-metrics-grid">
+                            <div className="modal-metric-card">
+                                <span>Leaderboard Rank</span>
+                                <strong>{selectedAreaModal.rankMedal} Position</strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>Verified Reports</span>
+                                <strong>{selectedAreaModal.stats.verifiedCount} Reports</strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>High Severity</span>
+                                <strong style={{ color: "#dc2626" }}>{selectedAreaModal.stats.highCount} Reports</strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>Medium Severity</span>
+                                <strong style={{ color: "#d97706" }}>{selectedAreaModal.stats.mediumCount} Reports</strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>Low Severity</span>
+                                <strong style={{ color: "#16a34a" }}>{selectedAreaModal.stats.lowCount} Reports</strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>Collection Rate</span>
+                                <strong>{selectedAreaModal.stats.collectionRate}%</strong>
+                            </div>
+                        </div>
+
+                        <div style={{ textAlign: "center", fontSize: "13px", color: "#64748b", marginTop: "12px" }}>
+                            Trend: <strong style={{ color: "#0f172a" }}>{selectedAreaModal.trendText}</strong>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ============================================================
+                REPORT DETAILS MODAL (FOR RECENT REPORTS)
+               ============================================================ */}
+            {selectedReportModal && (
+                <div className="citizen-modal-overlay" onClick={() => setSelectedReportModal(null)}>
+                    <div className="citizen-area-modal report-inspect-modal" onClick={(e) => e.stopPropagation()}>
+                        <button className="modal-close-btn" onClick={() => setSelectedReportModal(null)} aria-label="Close modal">×</button>
+
+                        {selectedReportModal.image && (
+                            <div className="modal-report-image-wrap">
+                                <img src={selectedReportModal.image} alt={selectedReportModal.category || "Waste"} />
+                            </div>
+                        )}
+
+                        <div className="modal-header-area">
+                            <div className="modal-tag-row">
+                                <span className="modal-eyebrow">{selectedReportModal.id}</span>
+                                <span className={`severity-pill ${selectedReportModal.severity ? selectedReportModal.severity.toLowerCase() : "low"}`}>
+                                    {selectedReportModal.severity || "Low"} Severity
+                                </span>
+                            </div>
+                            <h3>{selectedReportModal.category || "Waste Report"}</h3>
+                            <p>{selectedReportModal.description || "No description provided."}</p>
+                        </div>
+
+                        <div className="modal-metrics-grid">
+                            <div className="modal-metric-card">
+                                <span>Status</span>
+                                <strong>
+                                    {selectedReportModal.verificationStatus === "verified"
+                                        ? "AI Verified (10 pts)"
+                                        : selectedReportModal.status === "collected"
+                                        ? "Collected"
+                                        : "Pending Verification"}
+                                </strong>
+                            </div>
+                            <div className="modal-metric-card">
+                                <span>Date Reported</span>
+                                <strong>{formatDate(selectedReportModal.createdAt)}</strong>
+                            </div>
+                            {selectedReportModal.location && (
+                                <div className="modal-metric-card" style={{ gridColumn: "span 2" }}>
+                                    <span>GPS Location</span>
+                                    <strong>
+                                        {Number(selectedReportModal.location.latitude).toFixed(4)}, {Number(selectedReportModal.location.longitude).toFixed(4)}
+                                    </strong>
+                                </div>
+                            )}
+                        </div>
+
+                        <div style={{ display: "flex", gap: "10px", marginTop: "16px" }}>
+                            <button
+                                className="primary-hero-cta"
+                                style={{ width: "100%", justifyContent: "center" }}
+                                onClick={() => {
+                                    setSelectedReportModal(null);
+                                    onMyReports();
+                                }}
+                            >
+                                <span>Open Full My Reports</span>
+                                <ArrowRight size={16} />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* MULTILINGUAL AI CHAT ASSISTANT */}
             <MultilingualChat />
 
-        </div>
-    );
-}
-
-
-/* FEATURE CARD HELPER */
-function FeatureCard({
-    icon,
-    number,
-    title,
-    description,
-    onClick,
-}) {
-    return (
-        <div
-            className="feature-card"
-            onClick={onClick}
-            style={onClick ? { cursor: "pointer" } : undefined}
-        >
-            <div className="feature-top">
-                <div className="feature-icon">{icon}</div>
-                <span>{number}</span>
-            </div>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <div className="feature-arrow">
-                <ArrowRight size={17} />
-            </div>
-        </div>
-    );
-}
-
-
-/* STEP HELPER */
-function Step({
-    number,
-    title,
-    text,
-}) {
-    return (
-        <div className="step">
-            <div className="step-number">{number}</div>
-            <h3>{title}</h3>
-            <p>{text}</p>
         </div>
     );
 }
