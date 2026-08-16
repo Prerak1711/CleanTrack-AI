@@ -15,6 +15,8 @@ import random
 import string
 import time as _detect_time
 
+from services.ai_pipeline import verify_waste_two_stage, calculate_yolo_severity, CLASS_NAMES
+
 
 # =========================================================
 # DATABASE SETUP (SQLite)
@@ -436,263 +438,53 @@ _YOLO_MAX_SIZE = 640
 async def analyze_image(
     file: UploadFile
 ):
-
     _t0 = _detect_time.time()
-    print(f"DETECT STEP 1: Request received  filename={file.filename}  content_type={file.content_type}")
+    print(f"\n[CLEANTRACK API] Request received: filename={file.filename}, content_type={file.content_type}")
 
     # -----------------------------------------------------
-    # READ FILE
+    # READ FILE BYTES
     # -----------------------------------------------------
-
     image_bytes = await file.read()
 
     if not image_bytes:
-
         return {
             "success": False,
             "error": "No image was received."
         }
 
-    print(f"DETECT STEP 2: Image decoded  size={len(image_bytes):,} bytes  elapsed={_detect_time.time()-_t0:.2f}s")
-
     # -----------------------------------------------------
-    # OPEN IMAGE
+    # OPEN AND VALIDATE IMAGE
     # -----------------------------------------------------
-
     try:
-
         image = Image.open(
             io.BytesIO(image_bytes)
         ).convert("RGB")
-
     except Exception:
-
         return {
             "success": False,
-            "error": "Invalid image file."
+            "error": "Invalid or unreadable image file."
         }
-
-    # -----------------------------------------------------
-    # IMAGE DIMENSIONS (original, before resize)
-    # -----------------------------------------------------
 
     orig_width, orig_height = image.size
-    print(f"DETECT STEP 3: Image dimensions  {orig_width}x{orig_height}  elapsed={_detect_time.time()-_t0:.2f}s")
 
     # -----------------------------------------------------
-    # RESIZE TO YOLO INPUT SIZE
-    # Large images (phone camera) dramatically slow CPU inference.
-    # YOLO was trained at 640px — resizing here is lossless for accuracy.
+    # RUN TWO-STAGE AI VERIFICATION PIPELINE
+    # Stage 1: YOLO (bounding boxes & object classes)
+    # Stage 2: Gemini Vision (scene-level verification)
+    # Stage 3: Decision Fusion & Rule Enforcement
     # -----------------------------------------------------
-
-    if orig_width > _YOLO_MAX_SIZE or orig_height > _YOLO_MAX_SIZE:
-        scale = _YOLO_MAX_SIZE / max(orig_width, orig_height)
-        new_w = int(orig_width * scale)
-        new_h = int(orig_height * scale)
-        image = image.resize((new_w, new_h), Image.LANCZOS)
-        print(f"  Resized to {new_w}x{new_h} for inference")
-
-    image_width, image_height = image.size
-
-    # -----------------------------------------------------
-    # YOLO DETECTION
-    # Run model.predict() in a thread pool so it does NOT
-    # block the uvicorn async event loop, which would starve
-    # keep-alive responses and trigger Render's 30s proxy timeout.
-    # -----------------------------------------------------
-
-    print(f"DETECT STEP 4: YOLO inference started  input={image_width}x{image_height}  elapsed={_detect_time.time()-_t0:.2f}s")
-    _t_infer = _detect_time.time()
-
-    def _run_inference():
-        return model.predict(
-            source=image,
-            conf=0.15,
-            device="cpu",
-            verbose=False,
-        )
-
-    try:
-        loop = asyncio.get_event_loop()
-        results = await loop.run_in_executor(None, _run_inference)
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"AI detection failed: {str(e)}"
-        }
-
-    print(f"DETECT STEP 5: YOLO inference completed  elapsed={_detect_time.time()-_t_infer:.2f}s  total={_detect_time.time()-_t0:.2f}s")
-
-    result = results[0]
-
-    detections = []
-
-    # =====================================================
-    # EXTRACT DETECTIONS
-    # =====================================================
-
-    if result.boxes is not None:
-
-        for box in result.boxes:
-
-            class_id = int(
-                box.cls[0]
-            )
-
-            confidence = float(
-                box.conf[0]
-            )
-
-            coordinates = [
-                float(value)
-                for value in box.xyxy[0].tolist()
-            ]
-
-            # ---------------------------------------------
-            # CLASS NAME
-            # ---------------------------------------------
-
-            if (
-                class_id >= 0
-                and class_id < len(CLASS_NAMES)
-            ):
-
-                class_name = CLASS_NAMES[
-                    class_id
-                ]
-
-            else:
-
-                class_name = "Unknown"
-
-            # ---------------------------------------------
-            # DETECTION
-            # ---------------------------------------------
-
-            detections.append({
-
-                "classId": class_id,
-
-                "className": class_name,
-
-                "confidence": round(
-                    confidence,
-                    3
-                ),
-
-                "box": coordinates,
-
-            })
-
-    # =====================================================
-    # SORT BY CONFIDENCE
-    # =====================================================
-
-    detections.sort(
-        key=lambda item: item["confidence"],
-        reverse=True
+    pipeline_result = await verify_waste_two_stage(
+        model=model,
+        image=image,
+        raw_image_bytes=image_bytes
     )
 
-    # =====================================================
-    # SEVERITY
-    # =====================================================
+    # Attach image dimensions for frontend bounding box scaling
+    pipeline_result["imageWidth"] = orig_width
+    pipeline_result["imageHeight"] = orig_height
+    pipeline_result["verificationStatus"] = "verified" if pipeline_result["verified"] else "review"
 
-    severity_result = calculate_severity(
-        detections,
-        image_width,
-        image_height
-    )
-
-    # =====================================================
-    # PRIMARY CATEGORY
-    # =====================================================
-
-    if detections:
-
-        primary_detection = detections[0]
-
-        category = (
-            primary_detection["className"]
-        )
-
-        primary_confidence = (
-            primary_detection["confidence"]
-        )
-
-    else:
-
-        category = "No waste detected"
-
-        primary_confidence = 0
-
-    # =====================================================
-    # UNIQUE WASTE TYPES
-    # =====================================================
-
-    waste_types = list(
-        dict.fromkeys(
-            detection["className"]
-            for detection in detections
-        )
-    )
-
-    # =====================================================
-    # VERIFICATION
-    # =====================================================
-
-    if detections:
-
-        verification_status = "verified"
-
-    else:
-
-        verification_status = "review"
-
-    # =====================================================
-    # FINAL RESPONSE
-    # =====================================================
-
-    print(f"DETECT STEP 6: Response generated  objects={len(detections)}  category={category}  total_elapsed={_detect_time.time()-_t0:.2f}s")
-
-    return {
-
-        "success": True,
-
-        "wasteDetected": (
-            len(detections) > 0
-        ),
-
-        "verificationStatus": (
-            verification_status
-        ),
-
-        "category": category,
-
-        "confidence": primary_confidence,
-
-        "objectCount": len(detections),
-
-        "wasteTypes": waste_types,
-
-        "severity": severity_result[
-            "severity"
-        ],
-
-        "severityScore": severity_result[
-            "severityScore"
-        ],
-
-        "severityReason": severity_result[
-            "reason"
-        ],
-
-        "imageWidth": image_width,
-
-        "imageHeight": image_height,
-
-        "detections": detections,
-
-    }
+    return pipeline_result
 
 
 # =========================================================

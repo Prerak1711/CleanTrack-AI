@@ -1,7 +1,7 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap");
 
 :root {
-    font-family: "DM Sans", sans-serif;
+    font-family: "DM Sans", "Noto Sans Devanagari", "Noto Sans Gujarati", system-ui, -apple-system, sans-serif;
     color: #10231d;
     background: #f6faf7;
     font-synthesis: none;
@@ -3561,4 +3561,191 @@ footer {
         overflow-x: hidden;
         width: 100%;
     }
+}
+
+/* ==========================================================================
+   GLOBAL DARK THEME TOKENS & SYSTEM OVERRIDES
+   ========================================================================== */
+
+.dark,
+[data-theme="dark"],
+html.dark {
+    --bg-page: #071A14;
+    --card-bg: #102A21;
+    --text-primary: #F2F8F5;
+    --text-secondary: #A9BBB3;
+    --text-muted: #7F968C;
+    --border-color: rgba(255, 255, 255, 0.10);
+    --primary-green: #19B866;
+    --primary-green-hover: #20C875;
+    --accent-green: #39E58A;
+    background-color: #071A14;
+    color: #F2F8F5;
+}
+
+.dark body,
+[data-theme="dark"] body {
+    background-color: #071A14;
+    color: #F2F8F5;
+}
+
+/* 1. REPORT WASTE PAGE DARK MODE */
+.dark .report-page,
+[data-theme="dark"] .report-page {
+    background: #071A14;
+    color: #F2F8F5;
+}
+
+.dark .back-button,
+[data-theme="dark"] .back-button {
+    color: #A9BBB3;
+}
+
+.dark .back-button:hover,
+[data-theme="dark"] .back-button:hover {
+    color: #39E58A;
+}
+
+.dark .report-heading h1,
+[data-theme="dark"] .report-heading h1 {
+    color: #F2F8F5;
+}
+
+.dark .report-heading h1 span,
+[data-theme="dark"] .report-heading h1 span {
+    color: #39E58A;
+}
+
+.dark .report-heading p,
+[data-theme="dark"] .report-heading p {
+    color: #A9BBB3;
+}
+
+.dark .form-card,
+[data-theme="dark"] .form-card {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.09);
+    color: #F2F8F5;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.dark .form-card h2,
+[data-theme="dark"] .form-card h2 {
+    color: #F2F8F5;
+}
+
+.dark .form-help,
+[data-theme="dark"] .form-help {
+    color: #7F968C;
+}
+
+.dark .form-number,
+[data-theme="dark"] .form-number {
+    color: #39E58A;
+}
+
+/* Upload & Camera Zones */
+.dark .upload-dropzone,
+[data-theme="dark"] .upload-dropzone,
+.dark .camera-box,
+[data-theme="dark"] .camera-box {
+    background: #17372D;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark .upload-dropzone:hover,
+[data-theme="dark"] .upload-dropzone:hover {
+    border-color: #19B866;
+    background: #1a4234;
+}
+
+.dark .dropzone-title,
+[data-theme="dark"] .dropzone-title {
+    color: #F2F8F5;
+}
+
+.dark .dropzone-subtitle,
+[data-theme="dark"] .dropzone-subtitle {
+    color: #A9BBB3;
+}
+
+/* AI Verification Result Card */
+.dark .ai-verified-card,
+[data-theme="dark"] .ai-verified-card {
+    background: linear-gradient(145deg, #102A21 0%, #123027 100%) !important;
+    border-color: rgba(57, 229, 138, 0.3) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .ai-verified-badge,
+[data-theme="dark"] .ai-verified-badge {
+    background: #17372D;
+    color: #39E58A;
+    border-color: rgba(57, 229, 138, 0.35);
+}
+
+.dark .detection-tag,
+[data-theme="dark"] .detection-tag,
+.dark .detection-chip,
+[data-theme="dark"] .detection-chip {
+    background: #17372D;
+    color: #F2F8F5;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 2. FORMS & INPUTS DARK MODE */
+.dark input[type="text"],
+.dark input[type="email"],
+.dark input[type="password"],
+.dark input[type="number"],
+.dark textarea,
+.dark select,
+[data-theme="dark"] input[type="text"],
+[data-theme="dark"] input[type="email"],
+[data-theme="dark"] input[type="password"],
+[data-theme="dark"] input[type="number"],
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+    background-color: #102A21 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder,
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+    color: #7F968C !important;
+}
+
+.dark input:focus,
+.dark textarea:focus,
+.dark select:focus,
+[data-theme="dark"] input:focus,
+[data-theme="dark"] textarea:focus,
+[data-theme="dark"] select:focus {
+    border-color: #19B866 !important;
+    box-shadow: 0 0 0 3px rgba(25, 184, 102, 0.25) !important;
+    outline: none !important;
+}
+
+/* 3. MODALS & DIALOGS */
+.dark .modal-card,
+.dark .dialog-card,
+.dark .popup-container,
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .dialog-card,
+[data-theme="dark"] .popup-container {
+    background: #102A21 !important;
+    color: #F2F8F5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+/* 4. DRIVER & ADMIN DASHBOARD GLOBAL DARK SUPPORT */
+.dark .admin-dashboard-page,
+.dark .driver-page,
+[data-theme="dark"] .admin-dashboard-page,
+[data-theme="dark"] .driver-page {
+    background: #071A14 !important;
+    color: #F2F8F5 !important;
 }

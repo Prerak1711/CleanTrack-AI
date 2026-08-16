@@ -414,9 +414,15 @@ html, body {
 
 .driver-kpi-section {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     width: 100%;
+}
+
+@media (min-width: 480px) {
+    .driver-kpi-section {
+        grid-template-columns: repeat(4, 1fr);
+    }
 }
 
 .kpi-card {
@@ -901,4 +907,91 @@ html, body {
     .driver-requests-section {
         grid-area: requests;
     }
+}
+
+/* ==========================================================================
+   DRIVER DASHBOARD DARK MODE
+   ========================================================================== */
+
+.dark .driver-page,
+[data-theme="dark"] .driver-page {
+    background: #071A14;
+    color: #F2F8F5;
+}
+
+.dark .driver-top-bar,
+[data-theme="dark"] .driver-top-bar {
+    background: rgba(11, 33, 26, 0.98);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .driver-status-chip,
+[data-theme="dark"] .driver-status-chip {
+    background: #17372D;
+    color: #39E58A;
+    border-color: rgba(57, 229, 138, 0.3);
+}
+
+.dark .kpi-card,
+[data-theme="dark"] .kpi-card {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #F2F8F5;
+}
+
+.dark .kpi-count,
+[data-theme="dark"] .kpi-count {
+    color: #F2F8F5;
+}
+
+.dark .kpi-title,
+[data-theme="dark"] .kpi-title {
+    color: #A9BBB3;
+}
+
+.dark .driver-map-section,
+.dark .driver-route-card,
+.dark .driver-task-card,
+[data-theme="dark"] .driver-map-section,
+[data-theme="dark"] .driver-route-card,
+[data-theme="dark"] .driver-task-card {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #F2F8F5;
+}
+
+.dark .driver-task-card:hover,
+[data-theme="dark"] .driver-task-card:hover {
+    background: #17372D;
+    border-color: rgba(57, 229, 138, 0.25);
+}
+
+.dark .btn-open-maps,
+[data-theme="dark"] .btn-open-maps {
+    background: #17372D;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #F2F8F5;
+}
+
+.dark .btn-open-maps:hover,
+[data-theme="dark"] .btn-open-maps:hover {
+    background: #1a4234;
+    border-color: #39E58A;
+    color: #39E58A;
+}
+
+.dark .driver-bottom-nav,
+[data-theme="dark"] .driver-bottom-nav {
+    background: rgba(11, 33, 26, 0.98);
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .bottom-nav-item,
+[data-theme="dark"] .bottom-nav-item {
+    color: #A9BBB3;
+}
+
+.dark .bottom-nav-item.active,
+[data-theme="dark"] .bottom-nav-item.active {
+    color: #39E58A;
 }

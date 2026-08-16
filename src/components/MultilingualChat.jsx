@@ -10,6 +10,7 @@ import {
     Globe,
 } from "lucide-react";
 
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { getAllReports } from "../utils/reportStorage";
 import {
@@ -20,20 +21,24 @@ import {
 
 import "./MultilingualChat.css";
 
-const LANG_STORAGE_KEY = "cleantrack_chat_language";
+const LANG_STORAGE_KEY = "cleantrack_language";
 
 export function MultilingualChat() {
+    const { i18n } = useTranslation();
     const { currentUser } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
 
-    // Selected Language State (Defaults to English or persisted choice)
+    // Selected Language State (Defaults to i18n language or English)
     const [lang, setLang] = useState(() => {
-        try {
-            return localStorage.getItem(LANG_STORAGE_KEY) || "en";
-        } catch {
-            return "en";
-        }
+        return i18n.language || "en";
     });
+
+    // Synchronize when global i18n language changes
+    useEffect(() => {
+        if (i18n.language && i18n.language !== lang) {
+            setLang(i18n.language);
+        }
+    }, [i18n.language]);
 
     // Chat History Key specific to logged-in user
     const historyKey = `cleantrack_chat_history_${currentUser?.id || "guest"}`;
@@ -48,12 +53,14 @@ export function MultilingualChat() {
     // Current Localized Labels
     const labels = CHAT_LABELS[lang] || CHAT_LABELS.en;
 
-    // Save language change to localStorage
+    // Save language change to i18n & localStorage
     const handleLanguageChange = (e) => {
         const newLang = e.target.value;
         setLang(newLang);
+        i18n.changeLanguage(newLang);
         try {
-            localStorage.setItem(LANG_STORAGE_KEY, newLang);
+            localStorage.setItem("cleantrack_language", newLang);
+            document.documentElement.lang = newLang;
         } catch (err) {
             console.warn("Language save warning:", err);
         }

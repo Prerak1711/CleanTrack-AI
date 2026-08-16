@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
     Recycle,
     Lock,
@@ -16,9 +17,11 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import LanguageSelector from "../components/LanguageSelector";
 import "./Login.css";
 
 function Login() {
+    const { t } = useTranslation();
     const navigate = useNavigate();
     const {
         currentUser,
@@ -166,16 +169,21 @@ function Login() {
     return (
         <div className="login-page-wrapper">
             <div className="login-container">
+                {/* TOP LANGUAGE SELECTOR BAR */}
+                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "16px", width: "100%" }}>
+                    <LanguageSelector variant="segmented" />
+                </div>
+
                 {/* BRAND HEADER */}
                 <div className="login-brand-header">
                     <div className="brand-logo-icon">
                         <Recycle size={34} />
                     </div>
                     <h1>
-                        CleanTrack <span>AI</span>
+                        {t("common.appName")} <span>AI</span>
                     </h1>
                     <p className="brand-tagline">
-                        Smart Waste Management & Clean City Platform
+                        {t("common.appTagline")}
                     </p>
                 </div>
 
@@ -189,7 +197,7 @@ function Login() {
                             onClick={() => switchPortal("citizen")}
                         >
                             <User size={15} />
-                            <span>Citizen</span>
+                            <span>{t("auth.citizenPortal")}</span>
                         </button>
 
                         <button
@@ -198,7 +206,7 @@ function Login() {
                             onClick={() => switchPortal("municipal")}
                         >
                             <Truck size={15} />
-                            <span>Municipal Staff</span>
+                            <span>{t("auth.municipalPortal")}</span>
                         </button>
 
                         <button
@@ -207,7 +215,7 @@ function Login() {
                             onClick={() => switchPortal("admin")}
                         >
                             <Shield size={15} />
-                            <span>Admin</span>
+                            <span>{t("auth.adminPortal")}</span>
                         </button>
                     </div>
 
@@ -215,26 +223,26 @@ function Login() {
                     <div className="login-card-header">
                         {portalTab === "citizen" && (
                             <>
-                                <h2>{isRegistering ? "Create Citizen Account" : "Citizen Sign In"}</h2>
+                                <h2>{isRegistering ? t("auth.citizenSignUp") : t("auth.citizenSignIn")}</h2>
                                 <p>
                                     {isRegistering
-                                        ? "Register to report waste issues and earn civic points."
-                                        : "Log in to your citizen account to track reports and clean cities."}
+                                        ? t("auth.citizenSignUpSubtitle")
+                                        : t("auth.citizenSignInSubtitle")}
                                 </p>
                             </>
                         )}
 
                         {portalTab === "municipal" && (
                             <>
-                                <h2>Municipal Staff & Driver Portal</h2>
-                                <p>Operational access for vehicle drivers, fleet collectors & field staff.</p>
+                                <h2>{t("auth.municipalSignIn")}</h2>
+                                <p>{t("auth.municipalSubtitle")}</p>
                             </>
                         )}
 
                         {portalTab === "admin" && (
                             <>
-                                <h2>System Administrator Portal</h2>
-                                <p>Administrative access for municipal verification & system control.</p>
+                                <h2>{t("auth.adminSignIn")}</h2>
+                                <p>{t("auth.adminSubtitle")}</p>
                             </>
                         )}
                     </div>
@@ -251,13 +259,13 @@ function Login() {
                     {portalTab === "citizen" && isRegistering ? (
                         <form onSubmit={handleRegisterSubmit} className="login-form">
                             <div className="form-group">
-                                <label htmlFor="name">Full Name</label>
+                                <label htmlFor="name">{t("auth.fullName")}</label>
                                 <div className="input-with-icon">
                                     <User size={18} className="input-icon" />
                                     <input
                                         id="name"
                                         type="text"
-                                        placeholder="John Doe"
+                                        placeholder={t("auth.fullNamePlaceholder")}
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
                                         required
@@ -266,13 +274,13 @@ function Login() {
                             </div>
 
                             <div className="form-group">
-                                <label htmlFor="reg-email">Email Address</label>
+                                <label htmlFor="reg-email">{t("auth.email")}</label>
                                 <div className="input-with-icon">
                                     <Mail size={18} className="input-icon" />
                                     <input
                                         id="reg-email"
                                         type="email"
-                                        placeholder="name@example.com"
+                                        placeholder={t("auth.emailPlaceholder")}
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         required
@@ -281,13 +289,13 @@ function Login() {
                             </div>
 
                             <div className="form-group">
-                                <label htmlFor="reg-password">Password</label>
+                                <label htmlFor="reg-password">{t("auth.password")}</label>
                                 <div className="input-with-icon">
                                     <Lock size={18} className="input-icon" />
                                     <input
                                         id="reg-password"
                                         type={showPassword ? "text" : "password"}
-                                        placeholder="At least 6 characters"
+                                        placeholder={t("auth.passwordPlaceholder")}
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
@@ -304,13 +312,13 @@ function Login() {
                             </div>
 
                             <div className="form-group">
-                                <label htmlFor="confirmPassword">Confirm Password</label>
+                                <label htmlFor="confirmPassword">{t("auth.confirmPassword")}</label>
                                 <div className="input-with-icon">
                                     <Lock size={18} className="input-icon" />
                                     <input
                                         id="confirmPassword"
                                         type={showPassword ? "text" : "password"}
-                                        placeholder="Re-enter your password"
+                                        placeholder={t("auth.confirmPasswordPlaceholder")}
                                         value={confirmPassword}
                                         onChange={(e) => setConfirmPassword(e.target.value)}
                                         required
@@ -324,10 +332,10 @@ function Login() {
                                 disabled={isSubmitting}
                             >
                                 {isSubmitting ? (
-                                    "Creating Account..."
+                                    t("auth.authenticating")
                                 ) : (
                                     <>
-                                        Create Account <UserPlus size={18} />
+                                        {t("auth.createAccountButton")} <UserPlus size={18} />
                                     </>
                                 )}
                             </button>
@@ -338,7 +346,7 @@ function Login() {
                                     className="mode-toggle-btn"
                                     onClick={() => toggleMode(false)}
                                 >
-                                    Back to Citizen Login
+                                    {t("auth.haveAccount")}
                                 </button>
                             </div>
                         </form>
@@ -347,11 +355,7 @@ function Login() {
                         <form onSubmit={handleLoginSubmit} className="login-form">
                             <div className="form-group">
                                 <label htmlFor="login-email">
-                                    {portalTab === "admin"
-                                        ? "Admin Email"
-                                        : portalTab === "municipal"
-                                        ? "Municipal Email"
-                                        : "Email Address"}
+                                    {t("auth.email")}
                                 </label>
                                 <div className="input-with-icon">
                                     <Mail size={18} className="input-icon" />
@@ -363,7 +367,7 @@ function Login() {
                                                 ? "admin@cleantrack.demo"
                                                 : portalTab === "municipal"
                                                 ? "municipal@cleantrack.demo"
-                                                : "name@example.com"
+                                                : t("auth.emailPlaceholder")
                                         }
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
@@ -373,13 +377,13 @@ function Login() {
                             </div>
 
                             <div className="form-group">
-                                <label htmlFor="login-password">Password</label>
+                                <label htmlFor="login-password">{t("auth.password")}</label>
                                 <div className="input-with-icon">
                                     <Lock size={18} className="input-icon" />
                                     <input
                                         id="login-password"
                                         type={showPassword ? "text" : "password"}
-                                        placeholder="Enter your password"
+                                        placeholder={t("auth.passwordPlaceholder")}
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
@@ -401,14 +405,14 @@ function Login() {
                                 disabled={isSubmitting}
                             >
                                 {isSubmitting ? (
-                                    "Authenticating..."
+                                    t("auth.authenticating")
                                 ) : (
                                     <>
                                         {portalTab === "admin"
-                                            ? "Login as Admin"
+                                            ? t("auth.loginButtonAdmin")
                                             : portalTab === "municipal"
-                                            ? "Login as Municipal Staff"
-                                            : "Login as Citizen"}{" "}
+                                            ? t("auth.loginButtonMunicipal")
+                                            : t("auth.loginButtonCitizen")}{" "}
                                         <LogIn size={18} />
                                     </>
                                 )}
@@ -418,7 +422,7 @@ function Login() {
                             {portalTab === "citizen" && (
                                 <>
                                     <div className="auth-divider">
-                                        <span>OR</span>
+                                        <span>{t("common.or")}</span>
                                     </div>
 
                                     <button
@@ -450,7 +454,7 @@ function Login() {
                                                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                                             />
                                         </svg>
-                                        Continue with Google
+                                        {t("auth.continueWithGoogle")}
                                     </button>
 
                                     <div className="auth-mode-switch">
@@ -459,7 +463,7 @@ function Login() {
                                             className="mode-toggle-btn"
                                             onClick={() => toggleMode(true)}
                                         >
-                                            Create Citizen Account
+                                            {t("auth.needAccount")}
                                         </button>
                                     </div>
                                 </>
@@ -471,8 +475,8 @@ function Login() {
                                     <CheckCircle2 size={14} />
                                     <span>
                                         {portalTab === "admin"
-                                            ? "Admin accounts are pre-created by municipal authority. Registration and Google login are disabled."
-                                            : "Municipal accounts are pre-created by system administrators. Registration and Google login are disabled."}
+                                            ? t("auth.staffNoticeAdmin")
+                                            : t("auth.staffNoticeMunicipal")}
                                     </span>
                                 </div>
                             )}

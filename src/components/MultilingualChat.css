@@ -339,26 +339,26 @@
 }
 
 /* MOBILE ADAPTABILITY */
-@media (max-width: 480px) {
+@media (max-width: 768px) {
     .cleantrack-chat-widget {
-        bottom: 16px;
+        bottom: calc(74px + env(safe-area-inset-bottom, 16px));
         right: 16px;
         z-index: 9990;
     }
 
     .chat-toggle-btn {
-        width: 56px;
-        height: 56px;
+        width: 52px;
+        height: 52px;
     }
 
     .chat-window {
         position: fixed;
-        bottom: 78px;
+        bottom: calc(80px + env(safe-area-inset-bottom, 16px));
         left: 12px;
         right: 12px;
         width: auto;
         max-width: none;
-        height: min(500px, calc(100vh - 96px));
+        height: min(480px, calc(100vh - 120px));
         border-radius: 16px;
         box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
     }

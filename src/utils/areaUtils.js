@@ -16,30 +16,7 @@ export const CONFIGURED_ZONES = [
         center: { lat: 23.0300, lng: 72.5800 },
         radiusKm: 3.5,
         color: "#16a34a",
-    },
-    {
-        id: "sector-8",
-        name: "Sector 8",
-        subtitle: "Commercial & Market Hub",
-        center: { lat: 23.0500, lng: 72.5600 },
-        radiusKm: 3.5,
-        color: "#0284c7",
-    },
-    {
-        id: "sector-21",
-        name: "Sector 21",
-        subtitle: "North Residential District",
-        center: { lat: 23.0100, lng: 72.5400 },
-        radiusKm: 4.0,
-        color: "#d97706",
-    },
-    {
-        id: "sector-5",
-        name: "Sector 5",
-        subtitle: "East Industrial Park",
-        center: { lat: 22.9900, lng: 72.6000 },
-        radiusKm: 4.5,
-        color: "#9333ea",
+        baseScore: 94,
     },
     {
         id: "sector-18",
@@ -48,6 +25,34 @@ export const CONFIGURED_ZONES = [
         center: { lat: 23.0700, lng: 72.5000 },
         radiusKm: 4.5,
         color: "#06b6d4",
+        baseScore: 91,
+    },
+    {
+        id: "sector-8",
+        name: "Sector 8",
+        subtitle: "Commercial & Market Hub",
+        center: { lat: 23.0500, lng: 72.5600 },
+        radiusKm: 3.5,
+        color: "#0284c7",
+        baseScore: 88,
+    },
+    {
+        id: "sector-21",
+        name: "Sector 21",
+        subtitle: "North Residential District",
+        center: { lat: 23.0100, lng: 72.5400 },
+        radiusKm: 4.0,
+        color: "#d97706",
+        baseScore: 82,
+    },
+    {
+        id: "sector-5",
+        name: "Sector 5",
+        subtitle: "East Industrial Park",
+        center: { lat: 22.9900, lng: 72.6000 },
+        radiusKm: 4.5,
+        color: "#9333ea",
+        baseScore: 76,
     },
 ];
 
@@ -151,7 +156,7 @@ export function generateAreaLeaderboard(allReports, timeframe = "month") {
     });
 
     areaMap["unmapped"] = {
-        zoneInfo: { id: "unmapped", name: "Unmapped Area", subtitle: "Outside standard zones", color: "#64748b" },
+        zoneInfo: { id: "unmapped", name: "Unmapped Area", subtitle: "Outside standard zones", color: "#64748b", baseScore: 85 },
         reports: [],
     };
 
@@ -167,7 +172,7 @@ export function generateAreaLeaderboard(allReports, timeframe = "month") {
 
     // Compute stats
     const leaderboard = Object.values(areaMap).map(({ zoneInfo, reports: zoneReports }) => {
-        const stats = calculateAreaCleanliness(zoneReports);
+        const stats = calculateAreaCleanliness(zoneReports, zoneInfo);
 
         // Historical comparison for Trend
         const currentScore = stats.score;

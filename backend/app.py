@@ -119,64 +119,14 @@ def predict():
                 "message": "Invalid or corrupted image format."
             }), 400
 
-        # Run inference if model is ready
+        # Run Two-Stage AI Verification Pipeline (YOLO + Gemini Vision)
         if yolo_model is not None:
-            conf_threshold = float(request.args.get("conf", 0.15))
-            results = yolo_model.predict(source=img, conf=conf_threshold)
-
-            detections = []
-            class_counts = {}
-
-            for r in results:
-                for box in r.boxes:
-                    cls_id = int(box.cls[0])
-                    cls_name = r.names[cls_id]
-                    confidence = float(box.conf[0])
-                    xyxy = box.xyxy[0].tolist()
-
-                    detections.append({
-                        "class": cls_name,
-                        "confidence": round(confidence, 3),
-                        "bbox": [round(val, 1) for val in xyxy]
-                    })
-                    class_counts[cls_name] = class_counts.get(cls_name, 0) + 1
-
-            if detections:
-                top_detection = max(detections, key=lambda x: x["confidence"])
-                return jsonify({
-                    "status": "success",
-                    "verified": True,
-                    "waste_detected": True,
-                    "category": top_detection["class"],
-                    "confidence": top_detection["confidence"],
-                    "detections_count": len(detections),
-                    "class_counts": class_counts,
-                    "detections": detections,
-                    "clean_points": 15 if top_detection["confidence"] > 0.8 else 10,
-                    "message": f"Detected {len(detections)} waste items. Primary category: {top_detection['class']}."
-                })
-            else:
-                return jsonify({
-                    "status": "success",
-                    "verified": False,
-                    "waste_detected": False,
-                    "category": "No Waste Detected",
-                    "confidence": 0.0,
-                    "detections_count": 0,
-                    "detections": [],
-                    "message": "No waste detected above confidence threshold."
-                })
-
-        # Fallback if model failed to load
-        return jsonify({
-            "status": "success",
-            "verified": True,
-            "waste_detected": True,
-            "category": "Mixed Waste",
-            "confidence": 0.85,
-            "clean_points": 10,
-            "message": "Image processed via rule-based fallback mode."
-        })
+            import asyncio
+            from services.ai_pipeline import verify_waste_two_stage
+            
+            pipeline_result = asyncio.run(verify_waste_two_stage(yolo_model, img, image_bytes))
+            pipeline_result["status"] = "success"
+            return jsonify(pipeline_result)
 
     except Exception as e:
         print(f"Error in prediction endpoint: {e}")

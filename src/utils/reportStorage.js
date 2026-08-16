@@ -221,9 +221,18 @@ export function saveReport(data) {
         detections: Array.isArray(data.detections) ? data.detections : [],
 
         severity: data.severity || "Low",
-        severityReason: data.severityReason || "AI-generated severity assessment.",
+        severityScore: typeof data.severityScore === "number" ? data.severityScore : 0,
+        severityReason: data.severityReason || data.reason || "AI-generated severity assessment.",
 
         description: data.description ? data.description.trim() : "",
+
+        // TWO-STAGE AI VERIFICATION METADATA
+        sceneType: data.sceneType || null,
+        sceneConfidence: typeof data.sceneConfidence === "number" ? data.sceneConfidence : null,
+        yoloConfidence: typeof data.yoloConfidence === "number" ? data.yoloConfidence : null,
+        verificationSource: data.verificationSource || "YOLO + Gemini",
+        wasteCategories: Array.isArray(data.wasteCategories) ? data.wasteCategories : [],
+        verified: typeof data.verified === "boolean" ? data.verified : true,
 
         // USER IDENTITY & MUNICIPAL WORKFLOW STATUS
         userId: data.userId || data.reporterId || "citizen-001",

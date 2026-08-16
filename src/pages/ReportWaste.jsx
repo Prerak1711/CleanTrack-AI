@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
     ArrowLeft,
     Camera,
@@ -13,8 +14,10 @@ import {
 
 import { saveReport } from "../utils/reportStorage";
 import { useAuth } from "../context/AuthContext";
+import LanguageSelector from "../components/LanguageSelector";
 
 function ReportWaste({ onBack = () => {} }) {
+    const { t } = useTranslation();
     const { currentUser } = useAuth();
 
     // =====================================================
@@ -602,38 +605,52 @@ function ReportWaste({ onBack = () => {} }) {
             setSubmitting(true);
 
             // =================================================
-            // CATEGORY
+            // CATEGORY — scene-type takes priority over YOLO class
             // =================================================
 
-            let category =
-                aiResult.category ||
-                "Unknown";
+            // Priority 1: Recognized scene types from Gemini/backend
+            const REPORT_SCENE_LABELS = {
+                overflowing_bin:       "Overflowing Garbage Bin",
+                garbage_accumulation:  "Garbage Pile / Accumulation",
+                roadside_dumping:      "Roadside Waste Dumping",
+                scattered_waste:       "Scattered Street Waste",
+                normal_waste:          "Litter & Waste Items",
+                illegal_dumping:       "Illegal Waste Dumping",
+                garbage_pile:          "Garbage Pile",
+                littered_area:         "Littered Area",
+            };
 
-            if (
-                aiResult.detections &&
-                aiResult.detections.length > 0
-            ) {
+            // Scene type from backend (may be on result directly or nested)
+            const detectedSceneType =
+                aiResult.sceneType ||
+                (aiResult.geminiResult && aiResult.geminiResult.scene_type) ||
+                "";
 
-                const uniqueCategories =
-                    [
-                        ...new Set(
-                            aiResult.detections.map(
-                                (item) =>
-                                    item.className
-                            )
-                        ),
-                    ];
+            // Overflow also matches any sceneType containing "overflow"
+            const isOverflowScene =
+                detectedSceneType === "overflowing_bin" ||
+                (typeof detectedSceneType === "string" && detectedSceneType.includes("overflow"));
 
-                if (
-                    uniqueCategories.length > 0
-                ) {
-
-                    category =
-                        uniqueCategories.join(
-                            ", "
-                        );
-                }
+            let category;
+            if (isOverflowScene) {
+                category = "Overflowing Garbage Bin";
+            } else if (REPORT_SCENE_LABELS[detectedSceneType]) {
+                category = REPORT_SCENE_LABELS[detectedSceneType];
+            } else if (aiResult.category && !aiResult.category.includes("-") && aiResult.category !== "No waste detected") {
+                // Priority 2: backend-provided category if it's not a raw YOLO class name (hyphens indicate YOLO class)
+                category = aiResult.category;
+            } else if (aiResult.detections && aiResult.detections.length > 0) {
+                // Priority 3: use the top YOLO class only as absolute last resort
+                category = aiResult.detections[0].className || "Mixed Municipal Waste";
+            } else {
+                category = aiResult.category || "Mixed Municipal Waste";
             }
+
+            // Save YOLO object class list separately for admin/driver reference
+            const detectionClasses =
+                aiResult.detections && aiResult.detections.length > 0
+                    ? [...new Set(aiResult.detections.map((d) => d.className))]
+                    : [];
 
 
             // =================================================
@@ -668,9 +685,27 @@ function ReportWaste({ onBack = () => {} }) {
 
                     },
 
-                    // AI CATEGORY
+                    // AI CATEGORY & SCENE
                     category:
                         category,
+
+                    sceneType:
+                        aiResult.sceneType || null,
+
+                    sceneConfidence:
+                        aiResult.sceneConfidence || null,
+
+                    yoloConfidence:
+                        aiResult.yoloConfidence || null,
+
+                    verificationSource:
+                        aiResult.verificationSource || "YOLO + Gemini",
+
+                    wasteCategories:
+                        aiResult.wasteCategories || [],
+
+                    verified:
+                        typeof aiResult.verified === "boolean" ? aiResult.verified : true,
 
                     // AI SEVERITY
                     severity:
@@ -680,7 +715,7 @@ function ReportWaste({ onBack = () => {} }) {
                         aiResult.severityScore,
 
                     severityReason:
-                        aiResult.severityReason,
+                        aiResult.severityReason || aiResult.reason,
 
                     // DESCRIPTION
                     description:
@@ -723,6 +758,10 @@ function ReportWaste({ onBack = () => {} }) {
 
                     detections:
                         aiResult.detections,
+
+                    // Raw YOLO class names — separate from the scene category
+                    detectionClasses:
+                        detectionClasses,
 
                 });
 
@@ -811,7 +850,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "#10251c",
                         }}
                     >
-                        Report Submitted
+                        {t("reportWaste.reportSuccessTitle")}
                     </h1>
 
                     <p
@@ -822,8 +861,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "30px",
                         }}
                     >
-                        Thank you for helping
-                        keep the city clean.
+                        {t("reportWaste.reportSuccessDesc")}
                     </p>
 
 
@@ -860,7 +898,7 @@ function ReportWaste({ onBack = () => {} }) {
                                     "0.08em",
                             }}
                         >
-                            Report ID
+                            {t("reportWaste.reportId")}
                         </p>
 
                         <strong
@@ -919,7 +957,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 />
 
                                 <strong>
-                                    Report Location
+                                    {t("reportWaste.locationSection")}
                                 </strong>
 
                             </div>
@@ -938,21 +976,14 @@ function ReportWaste({ onBack = () => {} }) {
                                 }}
                             >
 
-                                Latitude:{" "}
-                                {Number(
-                                    reportLocation.latitude
-                                ).toFixed(6)}
+                                {t("reportWaste.latLong", {
+                                    lat: Number(reportLocation.latitude).toFixed(4),
+                                    lng: Number(reportLocation.longitude).toFixed(4),
+                                })}
 
                                 <br />
 
-                                Longitude:{" "}
-                                {Number(
-                                    reportLocation.longitude
-                                ).toFixed(6)}
-
-                                <br />
-
-                                GPS Accuracy: ±
+                                {t("reportWaste.gpsAccuracy")}: ±
                                 {reportLocation.accuracy
                                     ? Math.round(
                                         reportLocation.accuracy
@@ -992,7 +1023,7 @@ function ReportWaste({ onBack = () => {} }) {
                                     size={16}
                                 />
 
-                                View on Map →
+                                {t("reportWaste.locationSection")} →
 
                             </a>
 
@@ -1034,7 +1065,7 @@ function ReportWaste({ onBack = () => {} }) {
                                         "#718078",
                                 }}
                             >
-                                AI Severity
+                                {t("reportWaste.severityAssessment")}
                             </div>
 
                             <strong
@@ -1050,7 +1081,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 }}
                             >
                                 {
-                                    submittedReport.severity
+                                    t(`status.${submittedReport.severity?.toLowerCase() || "low"}`)
                                 }
                             </strong>
 
@@ -1076,7 +1107,7 @@ function ReportWaste({ onBack = () => {} }) {
                                         "#718078",
                                 }}
                             >
-                                Clean Points
+                                {t("common.cleanPoints")}
                             </div>
 
                             <strong
@@ -1119,7 +1150,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "pointer",
                         }}
                     >
-                        Back to Home
+                        {t("common.home")}
                     </button>
 
                 </div>
@@ -1164,6 +1195,12 @@ function ReportWaste({ onBack = () => {} }) {
                             "0 auto",
                         padding:
                             "18px 28px",
+                        display:
+                            "flex",
+                        alignItems:
+                            "center",
+                        justifyContent:
+                            "space-between",
                     }}
                 >
 
@@ -1195,9 +1232,11 @@ function ReportWaste({ onBack = () => {} }) {
                             size={18}
                         />
 
-                        Back
+                        {t("common.back")}
 
                     </button>
+
+                    <LanguageSelector variant="segmented" />
 
                 </div>
 
@@ -1242,7 +1281,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "uppercase",
                         }}
                     >
-                        CleanTrack AI
+                        {t("reportWaste.tag")}
                     </p>
 
                     <h1
@@ -1259,7 +1298,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "#10251c",
                         }}
                     >
-                        Report Waste
+                        {t("common.reportWaste")}
                     </h1>
 
                     <p
@@ -1276,11 +1315,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "1.7",
                         }}
                     >
-                        Take a photo of the waste.
-                        CleanTrack AI will
-                        automatically analyze it,
-                        determine its severity,
-                        and record its location.
+                        {t("reportWaste.subtitle")}
                     </p>
 
                 </div>
@@ -1373,7 +1408,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                 "0 0 8px",
                                         }}
                                     >
-                                        Camera Ready
+                                        {t("reportWaste.cameraTab")}
                                     </h3>
 
                                     <p
@@ -1386,9 +1421,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                 "14px",
                                         }}
                                     >
-                                        Take a clear
-                                        photo of the
-                                        waste.
+                                        {t("reportWaste.subtitle")}
                                     </p>
 
                                 </div>
@@ -1445,7 +1478,7 @@ function ReportWaste({ onBack = () => {} }) {
                                         size={19}
                                     />
 
-                                    Open Camera
+                                    {t("reportWaste.startCamera")}
 
                                 </button>
 
@@ -1489,7 +1522,7 @@ function ReportWaste({ onBack = () => {} }) {
                                         size={19}
                                     />
 
-                                    Capture Photo
+                                    {t("reportWaste.takePhoto")}
 
                                 </button>
 
@@ -1555,7 +1588,7 @@ function ReportWaste({ onBack = () => {} }) {
                                         "cover",
                                     display:
                                         "block",
-                                }}
+                                 }}
                             />
 
 
@@ -1601,7 +1634,7 @@ function ReportWaste({ onBack = () => {} }) {
                                     size={16}
                                 />
 
-                                Retake
+                                {t("reportWaste.retakePhoto")}
 
                             </button>
 
@@ -1640,7 +1673,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 />
 
                                 <strong>
-                                    Report Location
+                                    {t("reportWaste.locationSection")}
                                 </strong>
 
                             </div>
@@ -1658,9 +1691,7 @@ function ReportWaste({ onBack = () => {} }) {
                                             "14px",
                                     }}
                                 >
-                                    Getting your
-                                    current GPS
-                                    location...
+                                    {t("reportWaste.fetchingGps")}
                                 </p>
 
                             )}
@@ -1683,21 +1714,14 @@ function ReportWaste({ onBack = () => {} }) {
                                         }}
                                     >
 
-                                        Latitude:{" "}
-                                        {location.latitude.toFixed(
-                                            6
-                                        )}
+                                        {t("reportWaste.latLong", {
+                                            lat: location.latitude.toFixed(6),
+                                            lng: location.longitude.toFixed(6),
+                                        })}
 
                                         <br />
 
-                                        Longitude:{" "}
-                                        {location.longitude.toFixed(
-                                            6
-                                        )}
-
-                                        <br />
-
-                                        GPS Accuracy: ±
+                                        {t("reportWaste.gpsAccuracy")}: ±
                                         {
                                             location.accuracy
                                                 ? Math.round(
@@ -1744,7 +1768,7 @@ function ReportWaste({ onBack = () => {} }) {
                                             size={15}
                                         />
 
-                                        View on Map
+                                        {t("reportWaste.locationSection")}
 
                                     </a>
 
@@ -1816,8 +1840,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                 "#17352a",
                                         }}
                                     >
-                                        Analyzing waste
-                                        with AI...
+                                        {t("reportWaste.analyzingImage")}
                                     </h3>
 
                                     <p
@@ -1830,10 +1853,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                 "14px",
                                         }}
                                     >
-                                        YOLO is detecting
-                                        waste and
-                                        calculating
-                                        severity.
+                                        {t("reportWaste.analyzingSub")}
                                     </p>
 
                                 </div>
@@ -1845,343 +1865,263 @@ function ReportWaste({ onBack = () => {} }) {
                                 !analyzing && (
 
                                     <div>
+                                        {/* ── AUTHORITATIVE VERIFICATION CHECK ──────────────────────
+                                            Use every field the backend can return.
+                                            "No waste detected" only if ALL are explicitly false/absent.
+                                        ─────────────────────────────────────────────────────────── */}
+                                        {(() => {
+                                            // Derive a single "isVerified" flag from all backend sources
+                                            const isVerified =
+                                                aiResult.verified === true ||
+                                                aiResult.wasteDetected === true ||
+                                                aiResult.waste_detected === true ||
+                                                aiResult.is_valid_report === true ||
+                                                aiResult.verificationStatus === "verified";
 
-                                        {/* AI HEADER */}
+                                            // Scene-level label: prefer sceneType mapping, then category, then fallback
+                                            const SCENE_LABELS = {
+                                                overflowing_bin: "Overflowing Garbage Bin",
+                                                garbage_accumulation: "Garbage Pile / Accumulation",
+                                                roadside_dumping: "Roadside Waste Dumping",
+                                                scattered_waste: "Scattered Street Waste",
+                                                normal_waste: "Litter & Waste Items",
+                                            };
+                                            const sceneLabel =
+                                                SCENE_LABELS[aiResult.sceneType] ||
+                                                aiResult.category ||
+                                                "Waste Detected";
 
-                                        <div
-                                            style={{
-                                                display:
-                                                    "flex",
-                                                alignItems:
-                                                    "center",
-                                                justifyContent:
-                                                    "space-between",
-                                                gap:
-                                                    "15px",
-                                                marginBottom:
-                                                    "20px",
-                                            }}
-                                        >
+                                            // Overflow-specific headline
+                                            const isOverflow =
+                                                aiResult.sceneType === "overflowing_bin" ||
+                                                (typeof aiResult.sceneType === "string" && aiResult.sceneType.includes("overflow"));
 
-                                            <div>
+                                            // Confidence: prefer sceneConfidence (Gemini), then yoloConfidence × 100, then confidence × 100
+                                            const displayConfidencePct =
+                                                typeof aiResult.sceneConfidence === "number"
+                                                    ? aiResult.sceneConfidence
+                                                    : typeof aiResult.yoloConfidence === "number"
+                                                        ? Math.round(aiResult.yoloConfidence * 100)
+                                                        : Math.round((aiResult.confidence || 0) * 100);
 
-                                                <p
-                                                    style={{
-                                                        margin:
-                                                            "0 0 6px",
-                                                        fontSize:
-                                                            "12px",
-                                                        fontWeight:
-                                                            "800",
-                                                        color:
-                                                            "#15966b",
-                                                        textTransform:
-                                                            "uppercase",
-                                                        letterSpacing:
-                                                            "0.08em",
-                                                    }}
-                                                >
-                                                    AI Analysis
-                                                </p>
+                                            // Object count
+                                            const objCount =
+                                                typeof aiResult.objectCount === "number"
+                                                    ? aiResult.objectCount
+                                                    : (aiResult.detections || []).length;
 
-                                                <h2
-                                                    style={{
-                                                        margin:
-                                                            0,
-                                                        color:
-                                                            "#10251c",
-                                                        fontSize:
-                                                            "24px",
-                                                    }}
-                                                >
-                                                    {
-                                                        aiResult.category
-                                                    }
-                                                </h2>
+                                            // Unique detected class names
+                                            const uniqueClasses = [
+                                                ...new Set((aiResult.detections || []).map((d) => d.className)),
+                                            ];
 
-                                            </div>
+                                            // Verification source label
+                                            const verSrc = aiResult.verificationSource || "YOLO + Gemini";
 
+                                            if (isVerified) {
+                                                return (
+                                                    <>
+                                                        {/* ── VERIFIED SUCCESS CARD ───────────── */}
+                                                        <div
+                                                            style={{
+                                                                borderRadius: "14px",
+                                                                border: "1.5px solid #bbf7d0",
+                                                                background: "linear-gradient(135deg,#f0fdf4 0%,#dcfce7 100%)",
+                                                                padding: "18px 20px",
+                                                                marginBottom: "16px",
+                                                            }}
+                                                        >
+                                                            {/* badge + scene label row */}
+                                                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+                                                                <div>
+                                                                    <span
+                                                                        style={{
+                                                                            display: "inline-flex",
+                                                                            alignItems: "center",
+                                                                            gap: "5px",
+                                                                            padding: "3px 10px",
+                                                                            borderRadius: "20px",
+                                                                            background: "#15803d",
+                                                                            color: "#ffffff",
+                                                                            fontSize: "11.5px",
+                                                                            fontWeight: "800",
+                                                                            marginBottom: "8px",
+                                                                            letterSpacing: "0.04em",
+                                                                        }}
+                                                                    >
+                                                                        ✓ {isOverflow ? t("reportWaste.overflowVerified", "Overflowing Waste Detected") : t("reportWaste.wasteVerified", "Waste Verified")}
+                                                                    </span>
 
-                                            {/* SEVERITY */}
+                                                                    <h2
+                                                                        style={{
+                                                                            margin: "0 0 4px",
+                                                                            fontSize: "21px",
+                                                                            fontWeight: "800",
+                                                                            color: "#0f2e1e",
+                                                                            lineHeight: "1.2",
+                                                                        }}
+                                                                    >
+                                                                        {sceneLabel}
+                                                                    </h2>
+                                                                </div>
 
-                                            <div
-                                                style={{
-                                                    padding:
-                                                        "10px 15px",
-                                                    borderRadius:
-                                                        "999px",
-
-                                                    background:
-                                                        aiResult.severity ===
-                                                            "High"
-                                                            ? "#fef2f2"
-                                                            : aiResult.severity ===
-                                                                "Medium"
-                                                                ? "#fffbeb"
-                                                                : "#f0fdf4",
-
-                                                    color:
-                                                        aiResult.severity ===
-                                                            "High"
-                                                            ? "#dc2626"
-                                                            : aiResult.severity ===
-                                                                "Medium"
-                                                                ? "#d97706"
-                                                                : "#15803d",
-
-                                                    fontSize:
-                                                        "13px",
-                                                    fontWeight:
-                                                        "800",
-                                                }}
-                                            >
-                                                {
-                                                    aiResult.severity
-                                                }
-                                            </div>
-
-                                        </div>
-
-
-                                        {/* STATS */}
-
-                                        <div
-                                            style={{
-                                                display:
-                                                    "grid",
-                                                gridTemplateColumns:
-                                                    "repeat(2, 1fr)",
-                                                gap:
-                                                    "12px",
-                                                marginBottom:
-                                                    "16px",
-                                            }}
-                                        >
-
-                                            <div
-                                                style={{
-                                                    padding:
-                                                        "16px",
-                                                    border:
-                                                        "1px solid #e6eee9",
-                                                    borderRadius:
-                                                        "14px",
-                                                }}
-                                            >
-
-                                                <div
-                                                    style={{
-                                                        fontSize:
-                                                            "12px",
-                                                        color:
-                                                            "#718078",
-                                                        marginBottom:
-                                                            "5px",
-                                                    }}
-                                                >
-                                                    Objects
-                                                    detected
-                                                </div>
-
-                                                <strong
-                                                    style={{
-                                                        fontSize:
-                                                            "22px",
-                                                        color:
-                                                            "#17352a",
-                                                    }}
-                                                >
-                                                    {
-                                                        aiResult.objectCount
-                                                    }
-                                                </strong>
-
-                                            </div>
-
-
-                                            <div
-                                                style={{
-                                                    padding:
-                                                        "16px",
-                                                    border:
-                                                        "1px solid #e6eee9",
-                                                    borderRadius:
-                                                        "14px",
-                                                }}
-                                            >
-
-                                                <div
-                                                    style={{
-                                                        fontSize:
-                                                            "12px",
-                                                        color:
-                                                            "#718078",
-                                                        marginBottom:
-                                                            "5px",
-                                                    }}
-                                                >
-                                                    Confidence
-                                                </div>
-
-                                                <strong
-                                                    style={{
-                                                        fontSize:
-                                                            "22px",
-                                                        color:
-                                                            "#17352a",
-                                                    }}
-                                                >
-                                                    {Math.round(
-                                                        (
-                                                            aiResult.confidence ||
-                                                            0
-                                                        ) *
-                                                        100
-                                                    )}
-                                                    %
-                                                </strong>
-
-                                            </div>
-
-                                        </div>
-
-
-                                        {/* SEVERITY REASON */}
-
-                                        <div
-                                            style={{
-                                                padding:
-                                                    "15px",
-                                                borderRadius:
-                                                    "12px",
-                                                background:
-                                                    "#f8faf9",
-                                                marginBottom:
-                                                    "20px",
-                                            }}
-                                        >
-
-                                            <strong
-                                                style={{
-                                                    fontSize:
-                                                        "13px",
-                                                    color:
-                                                        "#263d33",
-                                                }}
-                                            >
-                                                Why this
-                                                severity?
-                                            </strong>
-
-                                            <p
-                                                style={{
-                                                    margin:
-                                                        "6px 0 0",
-                                                    color:
-                                                        "#718078",
-                                                    fontSize:
-                                                        "13px",
-                                                    lineHeight:
-                                                        "1.5",
-                                                }}
-                                            >
-                                                {
-                                                    aiResult.severityReason
-                                                }
-                                            </p>
-
-                                        </div>
-
-
-                                        {/* DETECTED WASTE */}
-
-                                        {aiResult.detections &&
-                                            aiResult
-                                                .detections
-                                                .length >
-                                            0 && (
-
-                                                <div
-                                                    style={{
-                                                        marginBottom:
-                                                            "20px",
-                                                    }}
-                                                >
-
-                                                    <strong
-                                                        style={{
-                                                            display:
-                                                                "block",
-                                                            marginBottom:
-                                                                "10px",
-                                                            fontSize:
-                                                                "13px",
-                                                        }}
-                                                    >
-                                                        Detected
-                                                        waste
-                                                    </strong>
-
-                                                    <div
-                                                        style={{
-                                                            display:
-                                                                "flex",
-                                                            flexWrap:
-                                                                "wrap",
-                                                            gap:
-                                                                "7px",
-                                                        }}
-                                                    >
-
-                                                        {[
-                                                            ...new Set(
-                                                                aiResult.detections.map(
-                                                                    (
-                                                                        item
-                                                                    ) =>
-                                                                        item.className
-                                                                )
-                                                            ),
-                                                        ].map(
-                                                            (
-                                                                item
-                                                            ) => (
-
-                                                                <span
-                                                                    key={
-                                                                        item
-                                                                    }
+                                                                {/* Severity pill */}
+                                                                <div
                                                                     style={{
-                                                                        padding:
-                                                                            "6px 10px",
-                                                                        borderRadius:
-                                                                            "999px",
+                                                                        flexShrink: 0,
+                                                                        padding: "7px 14px",
+                                                                        borderRadius: "999px",
+                                                                        fontSize: "12px",
+                                                                        fontWeight: "800",
                                                                         background:
-                                                                            "#edf8f3",
+                                                                            aiResult.severity === "High" ? "#fef2f2"
+                                                                                : aiResult.severity === "Medium" ? "#fffbeb"
+                                                                                    : "#f0fdf4",
                                                                         color:
-                                                                            "#167653",
-                                                                        fontSize:
-                                                                            "12px",
-                                                                        fontWeight:
-                                                                            "700",
+                                                                            aiResult.severity === "High" ? "#dc2626"
+                                                                                : aiResult.severity === "Medium" ? "#d97706"
+                                                                                    : "#15803d",
+                                                                        border: `1px solid ${
+                                                                            aiResult.severity === "High" ? "#fecaca"
+                                                                                : aiResult.severity === "Medium" ? "#fde68a"
+                                                                                    : "#bbf7d0"
+                                                                        }`,
                                                                     }}
                                                                 >
-                                                                    {
-                                                                        item
-                                                                    }
-                                                                </span>
+                                                                    {t(`status.${(aiResult.severity || "low").toLowerCase()}`, aiResult.severity || "Low").toUpperCase()}
+                                                                </div>
+                                                            </div>
 
-                                                            )
+                                                            {/* Stat grid */}
+                                                            <div
+                                                                style={{
+                                                                    display: "grid",
+                                                                    gridTemplateColumns: "repeat(auto-fit, minmax(82px, 1fr))",
+                                                                    gap: "8px",
+                                                                    marginTop: "14px",
+                                                                }}
+                                                            >
+                                                                {[
+                                                                    { label: t("reportWaste.confidenceScore", "AI Confidence"), value: `${displayConfidencePct}%` },
+                                                                    { label: t("reportWaste.detectedObjects", "Items Detected"), value: objCount },
+                                                                    { label: t("reportWaste.verificationLabel", "Verification"), value: verSrc, small: true },
+                                                                ].map(({ label, value, small }) => (
+                                                                    <div
+                                                                        key={label}
+                                                                        style={{
+                                                                            background: "#ffffff",
+                                                                            border: "1px solid #d1f0dc",
+                                                                            borderRadius: "10px",
+                                                                            padding: "10px 10px",
+                                                                            minWidth: 0,
+                                                                            overflow: "hidden",
+                                                                        }}
+                                                                    >
+                                                                        <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: "600", marginBottom: "3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                                                            {label}
+                                                                        </div>
+                                                                        <strong style={{ fontSize: small ? "11.5px" : "18px", color: "#0f2e1e", lineHeight: "1.1", wordBreak: "break-word" }}>
+                                                                            {value}
+                                                                        </strong>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* AI Reasoning */}
+                                                        {(aiResult.severityReason || aiResult.reason) && (
+                                                            <div
+                                                                style={{
+                                                                    padding: "12px 15px",
+                                                                    borderRadius: "10px",
+                                                                    background: "#f8faf9",
+                                                                    border: "1px solid #e2ece6",
+                                                                    marginBottom: "14px",
+                                                                }}
+                                                            >
+                                                                <strong style={{ fontSize: "12px", color: "#263d33", display: "block", marginBottom: "4px" }}>
+                                                                    {t("reportWaste.aiReasoning", "AI Assessment")}
+                                                                </strong>
+                                                                <p style={{ margin: 0, color: "#52665e", fontSize: "13px", lineHeight: "1.45" }}>
+                                                                    {aiResult.severityReason || aiResult.reason}
+                                                                </p>
+                                                            </div>
                                                         )}
 
-                                                    </div>
+                                                        {/* Detected object tags */}
+                                                        {uniqueClasses.length > 0 && (
+                                                            <div style={{ marginBottom: "14px" }}>
+                                                                <strong style={{ display: "block", marginBottom: "7px", fontSize: "12px", color: "#475569" }}>
+                                                                    {t("reportWaste.detectedObjects", "Detected")} ({objCount} {t("reportWaste.itemsLabel", "items")})
+                                                                </strong>
+                                                                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                                                    {uniqueClasses.map((item) => (
+                                                                        <span
+                                                                            key={item}
+                                                                            style={{
+                                                                                padding: "4px 10px",
+                                                                                borderRadius: "16px",
+                                                                                background: "#edf8f3",
+                                                                                color: "#167653",
+                                                                                fontSize: "12px",
+                                                                                fontWeight: "600",
+                                                                                border: "1px solid #c6ecd9",
+                                                                            }}
+                                                                        >
+                                                                            {t(`categories.${item}`, item)}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                );
+                                            }
 
+                                            // ── NO WASTE / REJECTED STATE ────────────────────────────
+                                            return (
+                                                <div
+                                                    style={{
+                                                        padding: "20px",
+                                                        borderRadius: "14px",
+                                                        background: "#fffbeb",
+                                                        border: "1.5px solid #fde68a",
+                                                        marginBottom: "18px",
+                                                        textAlign: "center",
+                                                    }}
+                                                >
+                                                    <div style={{ fontSize: "28px", marginBottom: "8px" }}>⚠️</div>
+                                                    <h3 style={{ margin: "0 0 6px", fontSize: "18px", fontWeight: "800", color: "#92400e" }}>
+                                                        {t("reportWaste.noWasteTitle", "No waste detected")}
+                                                    </h3>
+                                                    <p style={{ margin: "0 0 14px", fontSize: "13.5px", color: "#78350f", lineHeight: "1.5" }}>
+                                                        {aiResult.severityReason || aiResult.reason || t("reportWaste.noWasteDesc", "The image does not appear to contain reportable waste.")}
+                                                    </p>
+                                                    <button
+                                                        onClick={retakePhoto}
+                                                        type="button"
+                                                        style={{
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            gap: "6px",
+                                                            padding: "8px 16px",
+                                                            borderRadius: "8px",
+                                                            background: "#d97706",
+                                                            color: "#ffffff",
+                                                            border: "none",
+                                                            fontWeight: "700",
+                                                            fontSize: "13px",
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        📷 {t("reportWaste.retakePhotoBtn", "Retake Photo")}
+                                                    </button>
                                                 </div>
-
-                                            )}
-
+                                            );
+                                        })()}
 
                                         {/* DESCRIPTION */}
+
 
                                         <div>
 
@@ -2199,21 +2139,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                         "#263d33",
                                                 }}
                                             >
-                                                Additional
-                                                description
-
-                                                <span
-                                                    style={{
-                                                        fontWeight:
-                                                            "400",
-                                                        color:
-                                                            "#8a9891",
-                                                    }}
-                                                >
-                                                    {" "}
-                                                    (optional)
-                                                </span>
-
+                                                {t("reportWaste.descriptionLabel")}
                                             </label>
 
                                             <textarea
@@ -2229,7 +2155,7 @@ function ReportWaste({ onBack = () => {} }) {
                                                             .value
                                                     )
                                                 }
-                                                placeholder="Add any additional information about the waste location..."
+                                                placeholder={t("reportWaste.descriptionPlaceholder")}
                                                 rows={4}
                                                 style={{
                                                     width:
@@ -2300,8 +2226,8 @@ function ReportWaste({ onBack = () => {} }) {
                                             }}
                                         >
                                             {submitting
-                                                ? "Submitting Report..."
-                                                : "Submit Waste Report"}
+                                                ? t("reportWaste.submitting")
+                                                : t("reportWaste.submitReport")}
                                         </button>
 
                                     </div>
@@ -2399,9 +2325,7 @@ function ReportWaste({ onBack = () => {} }) {
                             />
 
                             <span>
-                                Location is required
-                                to submit this
-                                report.
+                                {t("reportWaste.locationRequired")}
                             </span>
 
                         </div>

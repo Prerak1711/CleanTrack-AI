@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 import Login from "./pages/Login";
@@ -547,17 +548,13 @@ function AppRoutes() {
 export default function App() {
     return (
         <ErrorBoundary>
-
-            <AuthProvider>
-
-                <BrowserRouter>
-
-                    <AppRoutes />
-
-                </BrowserRouter>
-
-            </AuthProvider>
-
+            <ThemeProvider>
+                <AuthProvider>
+                    <BrowserRouter>
+                        <AppRoutes />
+                    </BrowserRouter>
+                </AuthProvider>
+            </ThemeProvider>
         </ErrorBoundary>
     );
 }

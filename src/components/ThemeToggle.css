@@ -1,0 +1,130 @@
+/* ==========================================================================
+   THEME TOGGLE BUTTON STYLES
+   Smooth Sun/Moon transition for desktop & mobile
+   ========================================================================== */
+
+.ct-theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--ct-radius-pill, 999px);
+    background: #f1f6f3;
+    border: 1px solid var(--ct-border, #e2ece6);
+    color: var(--ct-text-main, #0f241d);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-height: 36px;
+}
+
+.ct-theme-toggle-btn:hover {
+    background: var(--ct-primary-light, #f0fdf4);
+    border-color: var(--ct-primary-border, #bbf7d0);
+    color: var(--ct-primary, #15803d);
+}
+
+.theme-icon-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ct-theme-toggle-btn:active .theme-icon-slot {
+    transform: rotate(20deg) scale(1.1);
+}
+
+.sun-icon {
+    color: #f59e0b;
+}
+
+.moon-icon {
+    color: #475569;
+}
+
+/* Dark mode specific state for button */
+.dark .ct-theme-toggle-btn,
+[data-theme="dark"] .ct-theme-toggle-btn {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #F2F8F5;
+}
+
+.dark .ct-theme-toggle-btn:hover,
+[data-theme="dark"] .ct-theme-toggle-btn:hover {
+    background: #17372D;
+    border-color: rgba(57, 229, 138, 0.3);
+    color: #39E58A;
+}
+
+.theme-text-preview {
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-block;
+}
+
+/* Drawer / Full Segmented Control */
+.theme-toggle-full-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.theme-toggle-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--ct-text-sub, #71877e);
+    letter-spacing: 0.5px;
+}
+
+.theme-segmented-control {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    background: #f1f6f3;
+    border: 1px solid var(--ct-border, #e2ece6);
+    border-radius: 10px;
+    padding: 3px;
+}
+
+.dark .theme-segmented-control,
+[data-theme="dark"] .theme-segmented-control {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.theme-segment-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ct-text-muted, #4e635a);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    min-height: 38px;
+}
+
+.theme-segment-btn.active {
+    background: #ffffff;
+    color: var(--ct-text-main, #0f241d);
+    font-weight: 800;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.dark .theme-segment-btn.active,
+[data-theme="dark"] .theme-segment-btn.active {
+    background: #17372D;
+    color: #F2F8F5;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}

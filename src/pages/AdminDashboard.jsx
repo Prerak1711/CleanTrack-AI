@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import {
     ArrowLeft,
     Truck,
@@ -24,12 +25,15 @@ import {
 import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
 import CollectionMap from "../components/CollectionMap";
+import LanguageSelector from "../components/LanguageSelector";
+import { formatLocalizedDateTime } from "../i18n";
 import "./AdminDashboard.css";
 
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
 
 function AdminDashboard({ onBack }) {
+    const { t, i18n } = useTranslation();
     const { currentUser, logout } = useAuth();
     const [reports, setReports] = useState(() => getAllReports());
     const [driverLocations, setDriverLocations] = useState(() => getDriverLocations());
@@ -283,18 +287,7 @@ function AdminDashboard({ onBack }) {
     // Formatters
     const formatDateTime = (dateStr) => {
         if (!dateStr) return "N/A";
-        try {
-            const d = new Date(dateStr);
-            return d.toLocaleDateString("en-GB", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-            });
-        } catch {
-            return "N/A";
-        }
+        return formatLocalizedDateTime(dateStr, i18n.language) || String(dateStr);
     };
 
     const getSeverityClass = (severity) => {
@@ -322,33 +315,35 @@ function AdminDashboard({ onBack }) {
             {/* HEADER */}
             <header className="admin-header">
                 <div className="admin-header-left">
-                    <button className="back-button" onClick={onBack} title="Back">
+                    <button className="back-button" onClick={onBack} title={t("common.back")}>
                         <ArrowLeft size={18} />
                     </button>
                     <div className="admin-brand">
-                        <div className="brand-badge">CleanTrack AI</div>
-                        <h1>Municipal Authority</h1>
+                        <div className="brand-badge">{t("common.appName")} AI</div>
+                        <h1>{t("admin.title")}</h1>
                     </div>
                 </div>
 
-                <div className="admin-header-right">
+                <div className="admin-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <LanguageSelector variant="segmented" />
+
                     <div className="live-sync-pill">
                         <Radio size={13} className="pulse-icon" />
-                        Live Sync
+                        {t("admin.liveSync")}
                     </div>
 
                     <button
                         className="refresh-icon-btn"
                         onClick={handleManualRefresh}
                         disabled={isRefreshing}
-                        title="Refresh data"
+                        title={t("driver.refreshData")}
                     >
                         <RefreshCw size={16} className={isRefreshing ? "spin-icon" : ""} />
                     </button>
 
                     {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title="Sign out">
-                            Logout
+                        <button className="logout-pill-btn" onClick={logout} title={t("common.logout")}>
+                            {t("common.logout")}
                         </button>
                     )}
                 </div>
@@ -359,11 +354,11 @@ function AdminDashboard({ onBack }) {
                 {/* 1. SUMMARY BANNER */}
                 <section className="admin-summary-banner" id="admin-overview">
                     <div className="summary-text-block">
-                        <h2>Municipal Verification Authority</h2>
-                        <p>Review collected reports and officially verify waste clearance.</p>
+                        <h2>{t("admin.title")}</h2>
+                        <p>{t("admin.subtitle")}</p>
                     </div>
                     <div className="total-reports-badge">
-                        {reports.length} Total System Reports
+                        {t("admin.totalReports", { count: reports.length })}
                     </div>
                 </section>
 
@@ -374,9 +369,9 @@ function AdminDashboard({ onBack }) {
                             <Truck size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">Active Drivers</span>
+                            <span className="kpi-tag">{t("admin.activeDrivers")}</span>
                             <strong className="kpi-num">{onlineDriversCount}</strong>
-                            <span className="kpi-sub">{staleDriversCount} Stale • {offlineDriversCount} Offline</span>
+                            <span className="kpi-sub">{staleDriversCount} {t("admin.stale")} • {offlineDriversCount} {t("driver.offline")}</span>
                         </div>
                     </div>
 
@@ -385,9 +380,9 @@ function AdminDashboard({ onBack }) {
                             <AlertTriangle size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">High Priority</span>
+                            <span className="kpi-tag">{t("admin.highPriority")}</span>
                             <strong className="kpi-num">{highCount}</strong>
-                            <span className="kpi-sub">Immediate Action</span>
+                            <span className="kpi-sub">{t("admin.immediateAction")}</span>
                         </div>
                     </div>
 
@@ -396,9 +391,9 @@ function AdminDashboard({ onBack }) {
                             <Clock size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">Collected (Awaiting)</span>
+                            <span className="kpi-tag">{t("admin.collectedAwaiting")}</span>
                             <strong className="kpi-num">{collectedReports.length}</strong>
-                            <span className="kpi-sub">Ready for Verification</span>
+                            <span className="kpi-sub">{t("admin.readyVerification")}</span>
                         </div>
                     </div>
 
@@ -407,9 +402,9 @@ function AdminDashboard({ onBack }) {
                             <CheckCircle size={20} />
                         </div>
                         <div className="kpi-details">
-                            <span className="kpi-tag">Municipally Verified</span>
+                            <span className="kpi-tag">{t("admin.municipallyVerified")}</span>
                             <strong className="kpi-num">{verifiedReports.length}</strong>
-                            <span className="kpi-sub">Points Distributed</span>
+                            <span className="kpi-sub">{t("admin.pointsDistributed")}</span>
                         </div>
                     </div>
                 </section>
@@ -418,21 +413,21 @@ function AdminDashboard({ onBack }) {
                 <section className="admin-map-section" id="admin-map">
                     <div className="map-title-row">
                         <div>
-                            <h3>Operational Fleet & Waste Map</h3>
-                            <p>Live active driver locations (🚛) and waste hotspots (🔴 🟠 🟢).</p>
+                            <h3>{t("admin.operationalMap")}</h3>
+                            <p>{t("admin.operationalMapDesc")}</p>
                         </div>
                         <div className="map-legend-group">
-                            <span className="legend-chip"><span className="dot high"></span> High</span>
-                            <span className="legend-chip"><span className="dot medium"></span> Med</span>
-                            <span className="legend-chip"><span className="dot low"></span> Low</span>
-                            <span className="legend-chip"><span className="dot driver"></span> 🚛 Driver</span>
+                            <span className="legend-chip"><span className="dot high"></span> {t("status.high")}</span>
+                            <span className="legend-chip"><span className="dot medium"></span> {t("status.medium")}</span>
+                            <span className="legend-chip"><span className="dot low"></span> {t("status.low")}</span>
+                            <span className="legend-chip"><span className="dot driver"></span> 🚛 {t("admin.driver")}</span>
                         </div>
                     </div>
 
                     {processedDrivers.length === 0 && (
                         <div className="map-notice-bar">
                             <Compass size={15} />
-                            <span>No active drivers broadcasting GPS. Open Driver Dashboard to stream position.</span>
+                            <span>{t("admin.noActiveDriversNotice")}</span>
                         </div>
                     )}
 
@@ -455,15 +450,15 @@ function AdminDashboard({ onBack }) {
                 {/* 4. COLLECTION / VERIFICATION REPORTS LIST */}
                 <section className="admin-verification-section" id="admin-verify">
                     <div className="section-title-row">
-                        <h2>Collection / Verification Reports</h2>
-                        <span className="pending-pill">{pendingReports.length} pending</span>
+                        <h2>{t("admin.collectionReports")}</h2>
+                        <span className="pending-pill">{pendingReports.length} {t("status.pending")}</span>
                     </div>
 
                     {reports.length === 0 ? (
                         <div className="empty-reports-panel">
                             <FileCheck size={44} color="#94a3b8" />
-                            <h3>No Reports in System</h3>
-                            <p>Submitted reports by citizens and drivers will appear here for verification.</p>
+                            <h3>{t("admin.noReportsInSystem")}</h3>
+                            <p>{t("admin.noReportsDesc")}</p>
                         </div>
                     ) : (
                         <div className="admin-reports-stack">
@@ -479,7 +474,7 @@ function AdminDashboard({ onBack }) {
                                         {/* Status Header Bar */}
                                         <div className="report-card-top">
                                             <span className={`status-pill ${isVerified ? "verified" : (isCollected ? "collected" : "reported")}`}>
-                                                {isVerified ? "✓ Municipally Verified" : (isCollected ? "🚛 Collected" : "⏳ REPORTED")}
+                                                {isVerified ? `✓ ${t("admin.municipallyVerified")}` : (isCollected ? `🚛 ${t("status.collected")}` : `⏳ ${t("status.pending").toUpperCase()}`)}
                                             </span>
                                             <span className="report-code">{report.id}</span>
                                         </div>
@@ -489,58 +484,112 @@ function AdminDashboard({ onBack }) {
                                             <div className="report-photo-wrap">
                                                 <img src={report.image} alt={report.category || "Waste site"} loading="lazy" />
                                                 <span className="photo-tag">
-                                                    <Camera size={12} /> AI Evidence
+                                                    <Camera size={12} /> {t("admin.aiEvidence")}
                                                 </span>
                                             </div>
                                         )}
 
                                         {/* Category Name */}
                                         <h3 className="report-category-heading">
-                                            {report.category || "No waste detected"}
+                                            {t(`categories.${report.category}`, report.category || "No waste detected")}
                                         </h3>
 
                                         {/* 2x2 Metric Grid */}
                                         <div className="report-2x2-grid">
                                             <div className="metric-box">
-                                                <span className="box-title">Severity</span>
+                                                <span className="box-title">{t("myReports.aiSeverity")}</span>
                                                 <strong className={`box-val ${getSeverityClass(report.severity)}`}>
-                                                    {(report.severity || "LOW").toUpperCase()}
+                                                    {t(`status.${report.severity?.toLowerCase() || "low"}`).toUpperCase()}
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">AI Confidence</span>
+                                                <span className="box-title">{t("reportWaste.confidenceScore")}</span>
                                                 <strong className="box-val">
                                                     {Math.round((report.confidence || 0) * 100)}%
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">Objects</span>
+                                                <span className="box-title">{t("reportWaste.detectedObjects")}</span>
                                                 <strong className="box-val">
                                                     {report.objectCount ?? 0}
                                                 </strong>
                                             </div>
 
                                             <div className="metric-box">
-                                                <span className="box-title">Category</span>
+                                                <span className="box-title">{t("driver.wasteCategory")}</span>
                                                 <strong className="box-val truncate">
-                                                    {report.category || "Waste"}
+                                                    {t(`categories.${report.category}`, report.category || "Waste")}
                                                 </strong>
                                             </div>
                                         </div>
 
-                                        {/* Clean Metadata Rows (Label strictly ABOVE value!) */}
+                                        {/* TWO-STAGE AI VERIFICATION BREAKDOWN */}
+                                        <div style={{
+                                            margin: "12px 0",
+                                            padding: "12px 14px",
+                                            borderRadius: "10px",
+                                            background: "#f8faf9",
+                                            border: "1px solid #e2ece6",
+                                            fontSize: "12px",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: "8px"
+                                        }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #eef3f0", paddingBottom: "6px" }}>
+                                                <strong style={{ color: "#0f241d", display: "flex", alignItems: "center", gap: "6px" }}>
+                                                    🤖 AI Verification Pipeline
+                                                </strong>
+                                                <span style={{
+                                                    fontSize: "11px",
+                                                    fontWeight: "800",
+                                                    padding: "2px 8px",
+                                                    borderRadius: "12px",
+                                                    background: report.verified !== false ? "#dcfce7" : "#fee2e2",
+                                                    color: report.verified !== false ? "#15803d" : "#dc2626",
+                                                    border: `1px solid ${report.verified !== false ? "#bbf7d0" : "#fecaca"}`
+                                                }}>
+                                                    {report.verified !== false ? "✓ AI Verified" : "⚠️ Review / No Waste"}
+                                                </span>
+                                            </div>
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                                                <div>
+                                                    <span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>STAGE 1 (YOLO):</span>
+                                                    <strong style={{ color: "#1e3a30" }}>
+                                                        {report.objectCount ? `${report.objectCount} items` : "No objects"}
+                                                        {report.yoloConfidence ? ` (${Math.round(report.yoloConfidence * 100)}%)` : ""}
+                                                    </strong>
+                                                </div>
+
+                                                <div>
+                                                    <span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>STAGE 2 (Scene):</span>
+                                                    <strong style={{ color: "#1e3a30" }}>
+                                                        {report.sceneType ? report.sceneType.replace(/_/g, " ").toUpperCase() : "Scene Analysis"}
+                                                        {report.sceneConfidence ? ` (${report.sceneConfidence}%)` : ""}
+                                                    </strong>
+                                                </div>
+                                            </div>
+
+                                            {report.severityReason && (
+                                                <p style={{ margin: "2px 0 0", color: "#52665e", fontSize: "11.5px", lineHeight: "1.4" }}>
+                                                    <em>"{report.severityReason}"</em>
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        {/* Clean Metadata Rows */}
                                         <div className="report-meta-rows">
                                             <div className="meta-row-item">
-                                                <span className="meta-header">👤 Reporter</span>
+                                                <span className="meta-header">👤 {t("admin.reporter")}</span>
                                                 <strong className="meta-content">
                                                     {report.reporterName || report.userId || "Citizen User"}
                                                 </strong>
                                             </div>
 
                                             <div className="meta-row-item">
-                                                <span className="meta-header">📍 Location</span>
+                                                <span className="meta-header">📍 {t("reportWaste.locationSection")}</span>
                                                 <strong className="meta-content">
                                                     {typeof report.location?.latitude === "number"
                                                         ? `${report.location.latitude.toFixed(5)}, ${report.location.longitude.toFixed(5)}`
@@ -552,7 +601,7 @@ function AdminDashboard({ onBack }) {
                                             </div>
 
                                             <div className="meta-row-item">
-                                                <span className="meta-header">🕐 Reported</span>
+                                                <span className="meta-header">🕐 {t("admin.reportedAt")}</span>
                                                 <strong className="meta-content">
                                                     {formatDateTime(report.createdAt)}
                                                 </strong>
@@ -560,7 +609,7 @@ function AdminDashboard({ onBack }) {
 
                                             {report.collectedAt && (
                                                 <div className="meta-row-item">
-                                                    <span className="meta-header">🚛 Collected</span>
+                                                    <span className="meta-header">🚛 {t("admin.collectedAt")}</span>
                                                     <strong className="meta-content">
                                                         {formatDateTime(report.collectedAt)}
                                                     </strong>
@@ -569,7 +618,7 @@ function AdminDashboard({ onBack }) {
 
                                             {report.verifiedAt && (
                                                 <div className="meta-row-item">
-                                                    <span className="meta-header">✓ Verified</span>
+                                                    <span className="meta-header">✓ {t("admin.verifiedAt")}</span>
                                                     <strong className="meta-content">
                                                         {formatDateTime(report.verifiedAt)}
                                                     </strong>
@@ -587,19 +636,19 @@ function AdminDashboard({ onBack }) {
                                                     if (el) el.scrollIntoView({ behavior: "smooth" });
                                                 }}
                                             >
-                                                <MapPin size={16} /> View on Map
+                                                <MapPin size={16} /> {t("admin.viewOnMap")}
                                             </button>
 
                                             {isVerified ? (
                                                 <div className="verified-done-chip">
-                                                    <CheckCheck size={16} /> Officially Verified
+                                                    <CheckCheck size={16} /> {t("admin.officiallyVerified")}
                                                 </div>
                                             ) : (
                                                 <button
                                                     className="btn-verify-dominant"
                                                     onClick={() => handleVerifyReport(report.id)}
                                                 >
-                                                    <FileCheck size={16} /> Officially Verify Report
+                                                    <FileCheck size={16} /> {t("admin.verifyButton")}
                                                 </button>
                                             )}
                                         </div>
@@ -613,8 +662,8 @@ function AdminDashboard({ onBack }) {
                 {/* 5. DRIVERS FLEET PANEL */}
                 <section className="admin-drivers-section" id="admin-drivers">
                     <div className="section-title-row">
-                        <h2>Active Drivers Fleet</h2>
-                        <span className="online-drivers-pill">{onlineDriversCount} Online</span>
+                        <h2>{t("admin.activeDriversFleet")}</h2>
+                        <span className="online-drivers-pill">{onlineDriversCount} {t("driver.online")}</span>
                     </div>
 
                     <div className="drivers-cards-grid">
@@ -626,20 +675,20 @@ function AdminDashboard({ onBack }) {
                                         <strong>{driver.driverName || driver.driverId}</strong>
                                     </div>
                                     <span className={`driver-status-badge ${driver.status.toLowerCase()}`}>
-                                        {driver.status}
+                                        {driver.status === "Online" ? t("driver.online") : t("driver.offline")}
                                     </span>
                                 </div>
 
                                 <div className="driver-pos-info">
                                     <span>GPS: {typeof driver.latitude === "number" ? `${driver.latitude.toFixed(4)}, ${driver.longitude.toFixed(4)}` : "Unavailable"}</span>
-                                    <span>Last Seen: {driver.lastSeenSeconds !== null ? `${driver.lastSeenSeconds}s ago` : "N/A"}</span>
+                                    <span>{t("admin.lastSeen")}: {driver.lastSeenSeconds !== null ? `${driver.lastSeenSeconds}s ago` : "N/A"}</span>
                                 </div>
 
                                 <button
                                     className="btn-inspect-route"
                                     onClick={() => handleInspectDriverRoute(driver)}
                                 >
-                                    <Navigation size={15} /> Inspect Driver Route
+                                    <Navigation size={15} /> {t("admin.inspectDriverRoute")}
                                 </button>
                             </div>
                         ))}
@@ -657,7 +706,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <LayoutDashboard size={20} />
-                    <span>Overview</span>
+                    <span>{t("admin.navOverview")}</span>
                 </button>
 
                 <button
@@ -669,7 +718,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <MapIcon size={20} />
-                    <span>Map</span>
+                    <span>{t("admin.navMap")}</span>
                 </button>
 
                 <button
@@ -681,7 +730,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <Truck size={20} />
-                    <span>Drivers</span>
+                    <span>{t("admin.navDrivers")}</span>
                 </button>
 
                 <button
@@ -693,7 +742,7 @@ function AdminDashboard({ onBack }) {
                     }}
                 >
                     <FileCheck size={20} />
-                    <span>Verify</span>
+                    <span>{t("admin.navVerify")}</span>
                 </button>
             </nav>
         </div>

@@ -46,29 +46,25 @@ export function getCleanlinessLevel(score) {
  * Calculate multi-factor Cleanliness Score for a set of area reports
  *
  * BUSINESS RULE:
- * A citizen report alone does NOT directly increase the cleanliness score.
- * Only municipal verification (verificationStatus === "verified" || status === "verified")
- * confirms waste removal and improves the public cleanliness score.
- *
- * Scoring Factors:
- * 1. Base Score = 100%
- * 2. Penalties for unverified / pending waste:
- *    - Unverified High Severity:   -16 pts
- *    - Unverified Medium Severity: -9 pts
- *    - Unverified Low Severity:    -4 pts
- *    - Uncollected Pending Backlog: -6 pts
- * 3. Municipal Verification Factor:
- *    - Verification Rate = Verified Reports / Total Reports
- *    - Boost Multiplier: BaseScore * (0.4 + 0.6 * VerificationRate)
+ * Each sector has a baseline geographic index (baseScore), and real citizen reports/collections
+ * dynamically adjust this score:
+ * - Unresolved High Severity:   -10 pts
+ * - Unresolved Medium Severity: -6 pts
+ * - Unresolved Low Severity:    -3 pts
+ * - Pending uncollected:       -4 pts
+ * - Municipal Verified Bonus:   +5 pts / verified collection
  *
  * @param {Array} areaReports
+ * @param {Object} zoneInfo
  * @returns {Object} score details
  */
-export function calculateAreaCleanliness(areaReports = []) {
+export function calculateAreaCleanliness(areaReports = [], zoneInfo = null) {
+    const baseScore = zoneInfo?.baseScore ?? 85;
+
     if (!Array.isArray(areaReports) || areaReports.length === 0) {
         return {
-            score: 100,
-            levelObj: getCleanlinessLevel(100),
+            score: baseScore,
+            levelObj: getCleanlinessLevel(baseScore),
             totalReports: 0,
             verifiedCount: 0,
             collectedCount: 0,
@@ -102,8 +98,8 @@ export function calculateAreaCleanliness(areaReports = []) {
     const lowCount = areaReports.filter((r) => r.severity === "Low").length;
 
     // Rates
-    const collectionRate = Math.round((collectedCount / totalReports) * 100);
-    const verificationRate = Math.round((verifiedCount / totalReports) * 100);
+    const collectionRate = totalReports > 0 ? Math.round((collectedCount / totalReports) * 100) : 100;
+    const verificationRate = totalReports > 0 ? Math.round((verifiedCount / totalReports) * 100) : 100;
 
     // Unresolved / Unverified penalties
     const unverifiedHigh = areaReports.filter(
@@ -116,22 +112,16 @@ export function calculateAreaCleanliness(areaReports = []) {
         (r) => r.severity === "Low" && r.verificationStatus !== "verified" && r.status !== "verified"
     ).length;
 
-    // Penalties
-    const penaltyPoints = unverifiedHigh * 16 + unverifiedMedium * 9 + unverifiedLow * 4 + pendingCount * 6;
-    const avgPenalty = penaltyPoints / totalReports;
+    // Dynamic penalty calculation
+    const penaltyPoints = unverifiedHigh * 10 + unverifiedMedium * 6 + unverifiedLow * 3 + pendingCount * 4;
+    const verifiedBonus = verifiedCount * 5;
 
-    let baseScore = 100 - avgPenalty * 4;
-
-    // Municipal verification recovery multiplier:
-    // If reports are verified by municipality after collection, score recovers up to 100%
-    const verificationFactor = 0.4 + 0.6 * (verificationRate / 100);
-    let finalScore = Math.round(baseScore * verificationFactor);
-
-    finalScore = Math.max(0, Math.min(100, finalScore));
+    let computedScore = baseScore - penaltyPoints + verifiedBonus;
+    computedScore = Math.max(35, Math.min(100, Math.round(computedScore)));
 
     return {
-        score: finalScore,
-        levelObj: getCleanlinessLevel(finalScore),
+        score: computedScore,
+        levelObj: getCleanlinessLevel(computedScore),
         totalReports,
         verifiedCount,
         collectedCount,

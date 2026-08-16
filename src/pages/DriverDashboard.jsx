@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import {
     ArrowLeft,
     Truck,
@@ -37,12 +38,14 @@ import {
 } from "../utils/driverLocationStorage";
 
 import CollectionMap from "../components/CollectionMap";
+import LanguageSelector from "../components/LanguageSelector";
 import "./DriverDashboard.css";
 
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
 
 function DriverDashboard({ onBack = () => {} }) {
+    const { t } = useTranslation();
     const { currentUser, logout } = useAuth();
 
     const driverId =
@@ -444,33 +447,35 @@ function DriverDashboard({ onBack = () => {} }) {
             {/* HEADER */}
             <header className="driver-header">
                 <div className="driver-header-left">
-                    <button className="back-button" onClick={onBack} title="Back">
+                    <button className="back-button" onClick={onBack} title={t("common.back")}>
                         <ArrowLeft size={18} />
                     </button>
                     <div className="driver-brand">
-                        <div className="brand-badge">CleanTrack AI</div>
-                        <h1>Driver Portal</h1>
+                        <div className="brand-badge">{t("common.appName")} AI</div>
+                        <h1>{t("driver.portalTitle")}</h1>
                     </div>
                 </div>
 
-                <div className="driver-header-right">
+                <div className="driver-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <LanguageSelector variant="segmented" />
+
                     <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`}>
                         <span className="status-dot"></span>
-                        {isLocating ? "Locating..." : driverStatus || "Offline"}
+                        {isLocating ? t("driver.locating") : driverStatus === "Online" ? t("driver.online") : t("driver.offline")}
                     </div>
 
                     <button
                         className="refresh-icon-btn"
                         onClick={refreshReports}
                         disabled={isRefreshingReports}
-                        title="Refresh data"
+                        title={t("driver.refreshData")}
                     >
                         <RefreshCw size={16} className={isRefreshingReports ? "spin-icon" : ""} />
                     </button>
 
                     {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title="Sign out">
-                            Logout
+                        <button className="logout-pill-btn" onClick={logout} title={t("common.logout")}>
+                            {t("common.logout")}
                         </button>
                     )}
                 </div>
@@ -483,7 +488,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     <div className="map-control-bar">
                         <div className="live-location-badge">
                             <span className="pulsing-green-dot"></span>
-                            Live Location
+                            {t("driver.liveLocation")}
                         </div>
                         <button
                             className="view-map-btn"
@@ -493,7 +498,7 @@ function DriverDashboard({ onBack = () => {} }) {
                             }}
                         >
                             <MapIcon size={14} />
-                            View Full Map
+                            {t("driver.viewFullMap")}
                         </button>
                     </div>
 
@@ -518,17 +523,17 @@ function DriverDashboard({ onBack = () => {} }) {
                 {/* 2. OPTIMIZED ROUTE CARD */}
                 <section className="driver-route-card" id="driver-route">
                     <div className="route-text-content">
-                        <h3>Optimized Collection Route</h3>
+                        <h3>{t("driver.optimizedRoute")}</h3>
                         <p>
-                            AI-optimized sequence based on severity priority and shortest road distance.
+                            {t("driver.optimizedRouteDesc")}
                         </p>
                     </div>
 
                     {routeData.isCalculated && (
                         <div className="route-stats-pill">
-                            <strong>{routeData.stops.length}</strong> stops •{" "}
+                            <strong>{routeData.stops.length}</strong> {t("driver.stops")} •{" "}
                             <strong>{routeData.distanceKm} km</strong> • ~
-                            <strong>{routeData.durationMin} min</strong>
+                            <strong>{routeData.durationMin} {t("driver.min")}</strong>
                         </div>
                     )}
 
@@ -540,19 +545,19 @@ function DriverDashboard({ onBack = () => {} }) {
                         {isCalculatingRoute ? (
                             <>
                                 <RefreshCw size={18} className="spin-icon" />
-                                Calculating Route...
+                                {t("driver.calculatingRoute")}
                             </>
                         ) : (
                             <>
                                 <Play size={18} fill="currentColor" />
-                                START COLLECTION ROUTE
+                                {t("driver.startRoute")}
                             </>
                         )}
                     </button>
 
                     {routeData.stops.length > 0 && (
                         <div className="route-chips-row">
-                            <span className="chips-heading">Collection Sequence:</span>
+                            <span className="chips-heading">{t("driver.collectionSequence")}:</span>
                             <div className="chips-horizontal-scroll">
                                 {routeData.stops.map((stop, index) => (
                                     <div
@@ -564,7 +569,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                     >
                                         <span className="chip-index">#{index + 1}</span>
                                         <span className="chip-id">{stop.id}</span>
-                                        <span className="chip-category">— {stop.category || "Waste"}</span>
+                                        <span className="chip-category">— {t(`categories.${stop.category}`, stop.category || "Waste")}</span>
                                     </div>
                                 ))}
                             </div>
@@ -575,19 +580,19 @@ function DriverDashboard({ onBack = () => {} }) {
                 {/* 3. QUICK OVERVIEW STATS */}
                 <section className="driver-kpi-section" id="driver-overview">
                     <div className="kpi-card">
-                        <span className="kpi-title">Pending</span>
+                        <span className="kpi-title">{t("status.pending")}</span>
                         <strong className="kpi-count orange">{pendingReports.length}</strong>
                     </div>
                     <div className="kpi-card">
-                        <span className="kpi-title">Today's</span>
+                        <span className="kpi-title">{t("driver.todays")}</span>
                         <strong className="kpi-count blue">{todayReports.length}</strong>
                     </div>
                     <div className="kpi-card">
-                        <span className="kpi-title">Completed</span>
+                        <span className="kpi-title">{t("status.collected")}</span>
                         <strong className="kpi-count green">{collectedReports.length}</strong>
                     </div>
                     <div className="kpi-card">
-                        <span className="kpi-title">Points</span>
+                        <span className="kpi-title">{t("common.cleanPoints")}</span>
                         <strong className="kpi-count purple">{totalPoints}</strong>
                     </div>
                 </section>
@@ -595,22 +600,22 @@ function DriverDashboard({ onBack = () => {} }) {
                 {/* 4. COLLECTION REQUESTS LIST */}
                 <section className="driver-requests-section" id="driver-tasks">
                     <div className="section-header-row">
-                        <h2>Collection Requests</h2>
-                        <span className="pending-badge">{pendingReports.length} pending</span>
+                        <h2>{t("driver.collectionRequests")}</h2>
+                        <span className="pending-badge">{pendingReports.length} {t("status.pending")}</span>
                     </div>
 
                     {pendingReports.length === 0 ? (
                         <div className="empty-requests-card">
                             <CheckCircle size={46} color="#16a34a" />
-                            <h3>All Clear!</h3>
-                            <p>No pending collection requests at this time.</p>
+                            <h3>{t("driver.allClear")}</h3>
+                            <p>{t("driver.noPending")}</p>
                             <button
                                 className="empty-refresh-btn"
                                 onClick={refreshReports}
                                 disabled={isRefreshingReports}
                             >
                                 <RefreshCw size={15} className={isRefreshingReports ? "spin-icon" : ""} />
-                                Check for New Reports
+                                {t("driver.checkForNew")}
                             </button>
                         </div>
                     ) : (
@@ -623,7 +628,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                             <span className="waste-category-icon">🗑️</span>
                                             <div className="category-meta-block">
                                                 <h3 className="waste-category-name">
-                                                    {report.category || "No waste detected"}
+                                                    {t(`categories.${report.category}`, report.category || "No waste detected")}
                                                 </h3>
                                                 <span className="report-id-text">{report.id}</span>
                                             </div>
@@ -639,7 +644,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                                     report.severity
                                                 )}`}
                                             >
-                                                {(report.severity || "LOW").toUpperCase()} PRIORITY
+                                                {t(`status.${report.severity?.toLowerCase() || "low"}`).toUpperCase()} {t("driver.priority")}
                                             </span>
                                         </div>
                                     </div>
@@ -653,15 +658,15 @@ function DriverDashboard({ onBack = () => {} }) {
                                                 loading="lazy"
                                             />
                                             <span className="photo-tag">
-                                                <Camera size={12} /> Citizen Photo
+                                                <Camera size={12} /> {t("driver.citizenPhoto")}
                                             </span>
                                         </div>
                                     )}
 
-                                    {/* GPS LOCATION BLOCK (Label strictly above value) */}
+                                    {/* GPS LOCATION BLOCK */}
                                     <div className="gps-location-card">
                                         <span className="gps-card-label">
-                                            <MapPin size={14} /> GPS Location
+                                            <MapPin size={14} /> {t("reportWaste.locationSection")}
                                         </span>
                                         <strong className="gps-card-coordinates">
                                             {typeof report.location?.latitude === "number"
@@ -680,27 +685,27 @@ function DriverDashboard({ onBack = () => {} }) {
                                     {/* 2-COLUMN METADATA GRID */}
                                     <div className="meta-two-column-grid">
                                         <div className="meta-cell">
-                                            <span className="meta-label">Waste Category</span>
+                                            <span className="meta-label">{t("driver.wasteCategory")}</span>
                                             <strong className="meta-val">
-                                                {report.category || "No waste detected"}
+                                                {t(`categories.${report.category}`, report.category || "No waste detected")}
                                             </strong>
                                         </div>
                                         <div className="meta-cell">
-                                            <span className="meta-label">AI Confidence</span>
+                                            <span className="meta-label">{t("reportWaste.confidenceScore")}</span>
                                             <strong className="meta-val">
                                                 {Math.round((report.confidence || 0) * 100)}%
                                             </strong>
                                         </div>
                                         <div className="meta-cell">
-                                            <span className="meta-label">Objects Detected</span>
+                                            <span className="meta-label">{t("reportWaste.detectedObjects")}</span>
                                             <strong className="meta-val">
                                                 {report.objectCount ?? 0}
                                             </strong>
                                         </div>
                                         <div className="meta-cell">
-                                            <span className="meta-label">Status</span>
+                                            <span className="meta-label">{t("myReports.status")}</span>
                                             <strong className="meta-val capitalize">
-                                                {report.status || "reported"}
+                                                {t(`status.${report.status || "pending"}`)}
                                             </strong>
                                         </div>
                                     </div>
@@ -712,13 +717,13 @@ function DriverDashboard({ onBack = () => {} }) {
                                             onClick={() => openLocation(report)}
                                         >
                                             <Navigation size={16} />
-                                            Open in Maps
+                                            {t("driver.openInMaps")}
                                         </button>
 
                                         {report.status === "collected" ? (
                                             <div className="collected-badge-pill">
                                                 <Check size={16} />
-                                                Collected
+                                                {t("status.collected")}
                                             </div>
                                         ) : (
                                             <button
@@ -726,7 +731,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                                 onClick={() => handleMarkCollected(report.id)}
                                             >
                                                 <CheckCircle size={16} />
-                                                Mark Collected
+                                                {t("driver.markCollected")}
                                             </button>
                                         )}
                                     </div>
@@ -747,7 +752,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     }}
                 >
                     <LayoutDashboard size={20} />
-                    <span>Home</span>
+                    <span>{t("driver.navHome")}</span>
                 </button>
 
                 <button
@@ -759,7 +764,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     }}
                 >
                     <ListTodo size={20} />
-                    <span>Tasks</span>
+                    <span>{t("driver.navTasks")}</span>
                 </button>
 
                 <button
@@ -771,7 +776,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     }}
                 >
                     <MapIcon size={20} />
-                    <span>Map</span>
+                    <span>{t("driver.navMap")}</span>
                 </button>
 
                 <button
@@ -783,7 +788,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     }}
                 >
                     <Navigation size={20} />
-                    <span>Route</span>
+                    <span>{t("driver.navRoute")}</span>
                 </button>
             </nav>
         </div>

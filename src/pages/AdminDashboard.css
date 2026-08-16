@@ -239,6 +239,13 @@ html, body {
     width: 100%;
 }
 
+@media (max-width: 360px) {
+    .admin-kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+}
+
 .admin-kpi-card {
     background: white;
     border-radius: 14px;
@@ -867,4 +874,70 @@ html, body {
     .drivers-cards-grid {
         grid-template-columns: repeat(3, 1fr);
     }
+}
+
+/* ==========================================================================
+   ADMIN DASHBOARD DARK MODE
+   ========================================================================== */
+
+.dark .admin-page,
+[data-theme="dark"] .admin-page {
+    background: #071A14;
+    color: #F2F8F5;
+}
+
+.dark .admin-top-nav,
+[data-theme="dark"] .admin-top-nav {
+    background: rgba(11, 33, 26, 0.98);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .admin-kpi-card,
+[data-theme="dark"] .admin-kpi-card {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #F2F8F5;
+}
+
+.dark .admin-kpi-count,
+[data-theme="dark"] .admin-kpi-count {
+    color: #F2F8F5;
+}
+
+.dark .admin-kpi-title,
+[data-theme="dark"] .admin-kpi-title {
+    color: #A9BBB3;
+}
+
+.dark .admin-card,
+.dark .admin-report-card,
+.dark .driver-card-item,
+[data-theme="dark"] .admin-card,
+[data-theme="dark"] .admin-report-card,
+[data-theme="dark"] .driver-card-item {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #F2F8F5;
+}
+
+.dark .admin-report-card:hover,
+[data-theme="dark"] .admin-report-card:hover {
+    background: #17372D;
+    border-color: rgba(57, 229, 138, 0.25);
+}
+
+.dark .admin-bottom-nav,
+[data-theme="dark"] .admin-bottom-nav {
+    background: rgba(11, 33, 26, 0.98);
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .nav-item-btn,
+[data-theme="dark"] .nav-item-btn {
+    color: #A9BBB3;
+}
+
+.dark .nav-item-btn.active,
+[data-theme="dark"] .nav-item-btn.active {
+    color: #38bdf8;
 }
