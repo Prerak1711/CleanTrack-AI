@@ -1281,7 +1281,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "uppercase",
                         }}
                     >
-                        {t("reportWaste.tag")}
+                        {t("reportWaste.tag", "AI WASTE DETECTION")}
                     </p>
 
                     <h1
@@ -1298,7 +1298,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "#10251c",
                         }}
                     >
-                        {t("common.reportWaste")}
+                        {t("common.reportWaste", "Report Waste")}
                     </h1>
 
                     <p
@@ -1315,7 +1315,7 @@ function ReportWaste({ onBack = () => {} }) {
                                 "1.7",
                         }}
                     >
-                        {t("reportWaste.subtitle")}
+                        {t("reportWaste.subtitle", "Take a photo or upload an image. CleanTrack AI detects waste types, assesses severity, and automatically transmits coordinates to municipal drivers.")}
                     </p>
 
                 </div>

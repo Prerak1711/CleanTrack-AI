@@ -194,8 +194,11 @@
   },
   "myReports": {
     "tag": "CITIZEN DASHBOARD",
+    "citizenTag": "CITIZEN DASHBOARD",
     "title": "My",
+    "titlePart1": "My",
     "titleHighlight": "Reports.",
+    "titlePart2": "Reports.",
     "subtitle": "Track the waste problems you've reported and see how CleanTrack AI analyzed them.",
     "totalReports": "Total Reports",
     "highSeverity": "High Severity",

@@ -101,12 +101,12 @@ function MyReports({ onBack = () => {} }) {
 
     const getStatusText = (report) => {
         if (report.verificationStatus === "verified")
-            return t("status.verified");
+            return `✓ ${t("status.verified", "Verified")}`;
         if (report.verificationStatus === "rejected")
-            return t("status.rejected");
+            return `✕ ${t("status.rejected", "Rejected")}`;
         if (report.status === "collected")
-            return t("status.collected");
-        return t("status.pending");
+            return `🚛 ${t("status.collected", "Collected")}`;
+        return `⏳ ${t("status.pending", "Pending")}`;
     };
 
 
@@ -132,17 +132,17 @@ function MyReports({ onBack = () => {} }) {
                 <div className="reports-heading">
 
                     <div className="section-tag">
-                        {t("myReports.citizenTag")}
+                        {t("myReports.tag", "CITIZEN DASHBOARD")}
                     </div>
 
                     <h1>
-                        {t("myReports.titlePart1")}
+                        {t("myReports.title", "My")}
                         <br />
-                        <span>{t("myReports.titlePart2")}</span>
+                        <span>{t("myReports.titleHighlight", "Reports.")}</span>
                     </h1>
 
                     <p>
-                        {t("myReports.subtitle")}
+                        {t("myReports.subtitle", "Track the waste problems you've reported and see how CleanTrack AI analyzed them.")}
                     </p>
 
                 </div>
@@ -155,7 +155,7 @@ function MyReports({ onBack = () => {} }) {
                     <div className="stat-card">
 
                         <span>
-                            {t("myReports.totalReports")}
+                            {t("myReports.totalReports", "Total Reports")}
                         </span>
 
                         <strong>
@@ -168,7 +168,7 @@ function MyReports({ onBack = () => {} }) {
                     <div className="stat-card">
 
                         <span>
-                            {t("myReports.highSeverity")}
+                            {t("myReports.highSeverity", "High Severity")}
                         </span>
 
                         <strong>
@@ -187,7 +187,7 @@ function MyReports({ onBack = () => {} }) {
                     <div className="stat-card">
 
                         <span>
-                            {t("common.cleanPoints")}
+                            {t("common.cleanPoints", "CleanPoints")}
                         </span>
 
                         <strong>
@@ -222,7 +222,7 @@ function MyReports({ onBack = () => {} }) {
 
                         <input
                             type="text"
-                            placeholder={t("myReports.searchPlaceholder")}
+                            placeholder={t("myReports.searchPlaceholder", "Search by category or ID...")}
                             value={search}
                             onChange={(event) =>
                                 setSearch(
@@ -237,10 +237,10 @@ function MyReports({ onBack = () => {} }) {
                     <div className="filter-buttons">
 
                         {[
-                            { key: "All", label: t("myReports.filterAll") },
-                            { key: "High", label: t("status.high") },
-                            { key: "Medium", label: t("status.medium") },
-                            { key: "Low", label: t("status.low") },
+                            { key: "All", label: t("myReports.filterAll", "All") },
+                            { key: "High", label: t("status.high", "High Severity") },
+                            { key: "Medium", label: t("status.medium", "Medium Severity") },
+                            { key: "Low", label: t("status.low", "Low Severity") },
                         ].map((item) => (
 
                             <button
@@ -277,13 +277,13 @@ function MyReports({ onBack = () => {} }) {
                         </div>
 
                         <h2>
-                            {t("myReports.noReportsFound")}
+                            {t("myReports.noReportsFound", "No reports found")}
                         </h2>
 
                         <p>
                             {reports.length === 0
-                                ? t("myReports.emptyPrompt")
-                                : t("myReports.emptySearch")}
+                                ? t("myReports.emptyPrompt", "You haven't reported any waste yet. Start by reporting waste in your area.")
+                                : t("myReports.emptySearch", "No reports match your current search criteria.")}
                         </p>
 
                     </div>
@@ -483,13 +483,13 @@ function MyReports({ onBack = () => {} }) {
                         <div className="modal-content">
 
                             <div className="section-tag">
-                                {t("myReports.modalTag")}
+                                {t("myReports.modalTag", "REPORT DETAILS")}
                             </div>
 
 
                             <h2>
                                 {
-                                    t(`categories.${selectedReport.category}`, selectedReport.category || t("categories.Mixed Waste"))
+                                    t(`categories.${selectedReport.category}`, selectedReport.category || t("categories.Mixed Waste", "Mixed Waste"))
                                 }
                             </h2>
 
@@ -499,7 +499,7 @@ function MyReports({ onBack = () => {} }) {
                             <div className="modal-severity">
 
                                 <span>
-                                    {t("myReports.aiSeverity")}
+                                    {t("myReports.aiSeverity", "AI Assessed Severity")}
                                 </span>
 
                                 <strong
@@ -510,7 +510,7 @@ function MyReports({ onBack = () => {} }) {
                                     }
                                 >
                                     {
-                                        t(`status.${selectedReport.severity?.toLowerCase() || "low"}`)
+                                        t(`status.${selectedReport.severity?.toLowerCase() || "low"}`, selectedReport.severity || "Low")
                                     }
                                 </strong>
 
@@ -523,7 +523,7 @@ function MyReports({ onBack = () => {} }) {
 
                                 <div>
                                     <span>
-                                        {t("myReports.reportId")}
+                                        {t("myReports.reportId", "Report ID")}
                                     </span>
 
                                     <strong>
@@ -536,7 +536,7 @@ function MyReports({ onBack = () => {} }) {
 
                                 <div>
                                     <span>
-                                        {t("myReports.status")}
+                                        {t("myReports.status", "Status")}
                                     </span>
 
                                     <strong>
@@ -551,7 +551,7 @@ function MyReports({ onBack = () => {} }) {
 
                                 <div>
                                     <span>
-                                        {t("myReports.date")}
+                                        {t("myReports.date", "Date")}
                                     </span>
 
                                     <strong>
@@ -566,7 +566,7 @@ function MyReports({ onBack = () => {} }) {
 
                                 <div>
                                     <span>
-                                        {t("common.cleanPoints")}
+                                        {t("common.cleanPoints", "CleanPoints")}
                                     </span>
 
                                     <strong>
@@ -593,7 +593,7 @@ function MyReports({ onBack = () => {} }) {
                                         />
 
                                         <strong>
-                                            {t("myReports.capturedLocation")}
+                                            {t("myReports.capturedLocation", "Captured GPS Location")}
                                         </strong>
                                     </div>
 
@@ -628,13 +628,13 @@ function MyReports({ onBack = () => {} }) {
                             <div className="modal-description">
 
                                 <span>
-                                    {t("myReports.description")}
+                                    {t("myReports.description", "Description")}
                                 </span>
 
                                 <p>
                                     {
                                         selectedReport.description ||
-                                        t("myReports.noDescription")
+                                        t("myReports.noDescription", "No additional description provided.")
                                     }
                                 </p>
 
