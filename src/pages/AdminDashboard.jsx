@@ -325,25 +325,25 @@ function AdminDashboard({ onBack }) {
                 </div>
 
                 <div className="admin-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <LanguageSelector variant="segmented" />
+                    <ThemeToggle variant="compact" />
 
                     <div className="live-sync-pill">
                         <Radio size={13} className="pulse-icon" />
-                        {t("admin.liveSync")}
+                        Live Sync
                     </div>
 
                     <button
                         className="refresh-icon-btn"
                         onClick={handleManualRefresh}
                         disabled={isRefreshing}
-                        title={t("driver.refreshData")}
+                        title="Refresh Data"
                     >
                         <RefreshCw size={16} className={isRefreshing ? "spin-icon" : ""} />
                     </button>
 
                     {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title={t("common.logout")}>
-                            {t("common.logout")}
+                        <button className="logout-pill-btn" onClick={logout} title="Logout">
+                            Logout
                         </button>
                     )}
                 </div>

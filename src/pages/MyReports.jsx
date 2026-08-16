@@ -12,7 +12,7 @@ import {
 import { getUserReports } from "../utils/reportStorage";
 import { useAuth } from "../context/AuthContext";
 import { formatLocalizedDateTime } from "../i18n";
-import LanguageSelector from "../components/LanguageSelector";
+import ThemeToggle from "../components/ThemeToggle";
 import "./MyReports.css";
 
 function MyReports({ onBack = () => {} }) {
@@ -115,7 +115,7 @@ function MyReports({ onBack = () => {} }) {
 
             <div className="reports-container">
 
-                {/* TOP BAR WITH BACK AND LANGUAGE SELECTOR */}
+                {/* TOP BAR WITH BACK AND THEME TOGGLE */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
                     <button
                         className="back-button"
@@ -123,9 +123,9 @@ function MyReports({ onBack = () => {} }) {
                         style={{ margin: 0 }}
                     >
                         <ArrowLeft size={18} />
-                        {t("common.back")}
+                        Back
                     </button>
-                    <LanguageSelector variant="segmented" />
+                    <ThemeToggle variant="compact" />
                 </div>
 
 

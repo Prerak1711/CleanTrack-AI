@@ -1714,18 +1714,38 @@ html, body {
 }
 
 @media (max-width: 768px) {
+    .ct-top-nav {
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+    }
+
+    .nav-container-max {
+        padding: 0 16px;
+        height: 58px;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
     .ct-desktop-nav-links,
     .ct-desktop-right-group {
         display: none !important;
     }
 
     .ct-mobile-nav-toggle {
-        display: block !important;
+        display: flex !important;
+        align-items: center;
+        gap: 8px;
     }
 
     .ct-main-content-flow {
-        padding: 20px 16px 50px;
-        gap: 36px;
+        padding: 16px 14px calc(80px + var(--safe-bottom));
+        gap: 28px;
+        width: 100%;
+        max-width: 100vw;
+        box-sizing: border-box;
+        overflow-x: hidden;
     }
 
     /* Hero Reflow */

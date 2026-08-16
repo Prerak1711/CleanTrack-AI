@@ -457,25 +457,25 @@ function DriverDashboard({ onBack = () => {} }) {
                 </div>
 
                 <div className="driver-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <LanguageSelector variant="segmented" />
+                    <ThemeToggle variant="compact" />
 
                     <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`}>
                         <span className="status-dot"></span>
-                        {isLocating ? t("driver.locating") : driverStatus === "Online" ? t("driver.online") : t("driver.offline")}
+                        {isLocating ? "Locating..." : driverStatus === "Online" ? "Online" : "Offline"}
                     </div>
 
                     <button
                         className="refresh-icon-btn"
                         onClick={refreshReports}
                         disabled={isRefreshingReports}
-                        title={t("driver.refreshData")}
+                        title="Refresh Data"
                     >
                         <RefreshCw size={16} className={isRefreshingReports ? "spin-icon" : ""} />
                     </button>
 
                     {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title={t("common.logout")}>
-                            {t("common.logout")}
+                        <button className="logout-pill-btn" onClick={logout} title="Logout">
+                            Logout
                         </button>
                     )}
                 </div>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
-import LanguageSelector from "../components/LanguageSelector";
+import ThemeToggle from "../components/ThemeToggle";
 import "./Login.css";
 
 function Login() {
@@ -169,9 +169,9 @@ function Login() {
     return (
         <div className="login-page-wrapper">
             <div className="login-container">
-                {/* TOP LANGUAGE SELECTOR BAR */}
+                {/* TOP THEME TOGGLE BAR */}
                 <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "16px", width: "100%" }}>
-                    <LanguageSelector variant="segmented" />
+                    <ThemeToggle variant="compact" />
                 </div>
 
                 {/* BRAND HEADER */}

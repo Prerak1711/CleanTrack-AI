@@ -212,25 +212,24 @@ export default function Home({
                     <div className="ct-desktop-right-group">
                         <button className="ct-primary-report-btn" onClick={onReportWaste}>
                             <Camera size={16} />
-                            <span>{t("common.reportWaste", "Report Waste")} →</span>
+                            <span>Report Waste →</span>
                         </button>
-
-                        <LanguageSelector variant="segmented" />
 
                         <ThemeToggle variant="compact" />
 
                         {currentUser && (
                             <div className="ct-user-profile-badge">
                                 <span className="user-icon-tag">👤 {currentUser.name ? currentUser.name.split(" ")[0] : "Citizen"}</span>
-                                <button className="logout-action-link" onClick={logout} title={t("common.logout", "Logout")}>
-                                    {t("common.logout", "Logout")}
+                                <button className="logout-action-link" onClick={logout} title="Logout">
+                                    Logout
                                 </button>
                             </div>
                         )}
                     </div>
 
-                    {/* MOBILE HAMBURGER BUTTON */}
+                    {/* MOBILE HAMBURGER BUTTON & THEME TOGGLE */}
                     <div className="ct-mobile-nav-toggle">
+                        <ThemeToggle variant="compact" />
                         <button
                             className="hamburger-btn"
                             onClick={() => setMobileMenu(!mobileMenu)}
@@ -260,43 +259,38 @@ export default function Home({
                             <div className="drawer-nav-section">
                                 <button className="drawer-btn-cta" onClick={() => { setMobileMenu(false); onReportWaste(); }}>
                                     <Camera size={18} />
-                                    <span>{t("common.reportWaste", "Report Waste")} →</span>
+                                    <span>Report Waste →</span>
                                 </button>
 
                                 <button className="drawer-link-item" onClick={() => { setMobileMenu(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                                     <HomeIcon size={18} />
-                                    <span>{t("common.home", "Home")}</span>
+                                    <span>Home</span>
                                 </button>
 
                                 <button className="drawer-link-item" onClick={() => { setMobileMenu(false); onMyReports(); }}>
                                     <FileText size={18} />
-                                    <span>{t("common.myReports", "My Reports")}</span>
+                                    <span>My Reports</span>
                                 </button>
 
                                 <button className="drawer-link-item" onClick={() => scrollToSection("how-it-works")}>
                                     <HelpCircle size={18} />
-                                    <span>{t("common.howItWorks", "How It Works")}</span>
+                                    <span>How It Works</span>
                                 </button>
 
                                 <button className="drawer-link-item" onClick={() => scrollToSection("leaderboard")}>
                                     <Trophy size={18} />
-                                    <span>{t("common.leaderboard", "Leaderboard")}</span>
+                                    <span>Leaderboard</span>
                                 </button>
 
                                 <button className="drawer-link-item" onClick={() => scrollToSection("city-impact")}>
                                     <BarChart3 size={18} />
-                                    <span>{t("common.cityImpact", "City Impact")}</span>
+                                    <span>City Impact</span>
                                 </button>
                             </div>
 
                             <div className="drawer-divider-line" />
 
                             <div className="drawer-controls-section">
-                                <span className="drawer-section-title">Language</span>
-                                <div className="drawer-lang-wrap">
-                                    <LanguageSelector variant="segmented" />
-                                </div>
-
                                 <ThemeToggle variant="drawer" />
                             </div>
 

@@ -14,7 +14,7 @@ import {
 
 import { saveReport } from "../utils/reportStorage";
 import { useAuth } from "../context/AuthContext";
-import LanguageSelector from "../components/LanguageSelector";
+import ThemeToggle from "../components/ThemeToggle";
 
 function ReportWaste({ onBack = () => {} }) {
     const { t } = useTranslation();
@@ -1232,11 +1232,11 @@ function ReportWaste({ onBack = () => {} }) {
                             size={18}
                         />
 
-                        {t("common.back")}
+                        Back
 
                     </button>
 
-                    <LanguageSelector variant="segmented" />
+                    <ThemeToggle variant="compact" />
 
                 </div>
 
