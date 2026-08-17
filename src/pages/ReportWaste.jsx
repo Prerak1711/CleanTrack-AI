@@ -802,37 +802,8 @@ function ReportWaste({ onBack = () => {} }) {
             submittedReport.location;
 
         return (
-
-            <div
-                className="report-page"
-                style={{
-                    minHeight:
-                        "100vh",
-                    background:
-                        "#f7faf8",
-                    padding:
-                        "40px 20px",
-                }}
-            >
-
-                <div
-                    style={{
-                        maxWidth:
-                            "720px",
-                        margin:
-                            "0 auto",
-                        background:
-                            "#ffffff",
-                        borderRadius:
-                            "24px",
-                        padding:
-                            "clamp(20px, 5vw, 48px)",
-                        textAlign:
-                            "center",
-                        boxShadow:
-                            "0 20px 60px rgba(0,0,0,0.08)",
-                    }}
-                >
+            <div className="rw-page rw-success-wrapper">
+                <div className="rw-success-card">
 
                     <CheckCircle
                         size={70}
@@ -1167,13 +1138,13 @@ function ReportWaste({ onBack = () => {} }) {
 
     return (
 
-        <div className="report-page">
+        <div className="rw-page">
             {/* HEADER */}
-            <header className="report-header">
-                <div className="report-header-inner">
+            <header className="rw-header">
+                <div className="rw-header-inner">
                     <button
                         onClick={onBack}
-                        className="report-back-btn"
+                        className="rw-back-btn"
                     >
                         <ArrowLeft size={18} />
                         Back
@@ -1183,322 +1154,105 @@ function ReportWaste({ onBack = () => {} }) {
             </header>
 
             {/* MAIN */}
-            <main className="report-main-container">
+            <main className="rw-main-container">
                 {/* TITLE */}
-                <div style={{ marginBottom: "32px" }}>
-                    <p className="report-tagline">
+                <div style={{ marginBottom: "28px" }}>
+                    <p className="rw-tagline">
                         {t("reportWaste.tag", "AI WASTE DETECTION")}
                     </p>
-                    <h1 className="report-title">
+                    <h1 className="rw-title">
                         {t("common.reportWaste", "Report Waste")}
                     </h1>
-                    <p className="report-subtitle">
+                    <p className="rw-subtitle">
                         {t("reportWaste.subtitle", "Take a photo or upload an image. CleanTrack AI detects waste types, assesses severity, and automatically transmits coordinates to municipal drivers.")}
                     </p>
                 </div>
 
                 {/* CAMERA */}
                 {!capturedImage && (
-                    <div className="report-card">
-
-                        <div
-                            style={{
-                                position:
-                                    "relative",
-                                background:
-                                    "#14221c",
-                                aspectRatio:
-                                    "16 / 10",
-                                display:
-                                    "flex",
-                                alignItems:
-                                    "center",
-                                justifyContent:
-                                    "center",
-                            }}
-                        >
-
+                    <div className="rw-card">
+                        <div className="rw-camera-container">
                             <video
-                                ref={
-                                    videoRef
-                                }
+                                ref={videoRef}
                                 autoPlay
                                 playsInline
                                 muted
                                 style={{
-                                    width:
-                                        "100%",
-                                    height:
-                                        "100%",
-                                    objectFit:
-                                        "cover",
-                                    display:
-                                        cameraActive
-                                            ? "block"
-                                            : "none",
+                                    width: "100%",
+                                    height: "100%",
+                                    objectFit: "cover",
+                                    display: cameraActive ? "block" : "none",
                                 }}
                             />
 
-
                             {!cameraActive && (
-
-                                <div
-                                    style={{
-                                        textAlign:
-                                            "center",
-                                        color:
-                                            "#ffffff",
-                                        padding:
-                                            "30px",
-                                    }}
-                                >
-
+                                <div className="rw-camera-placeholder">
                                     <Camera
-                                        size={52}
+                                        size={48}
                                         style={{
-                                            opacity:
-                                                0.8,
-                                            marginBottom:
-                                                "15px",
+                                            opacity: 0.85,
+                                            marginBottom: "12px",
                                         }}
                                     />
-
-                                    <h3
-                                        style={{
-                                            margin:
-                                                "0 0 8px",
-                                        }}
-                                    >
-                                        {t("reportWaste.cameraTab")}
-                                    </h3>
-
-                                    <p
-                                        style={{
-                                            margin:
-                                                0,
-                                            color:
-                                                "#b8c7c0",
-                                            fontSize:
-                                                "14px",
-                                        }}
-                                    >
-                                        {t("reportWaste.subtitle")}
-                                    </p>
-
+                                    <h3>{t("reportWaste.cameraTab", "Live Camera")}</h3>
+                                    <p>{t("reportWaste.subtitle", "Take a photo or upload an image. CleanTrack AI detects waste types, assesses severity, and automatically transmits coordinates to municipal drivers.")}</p>
                                 </div>
-
                             )}
-
                         </div>
 
-
-                        <div
-                            style={{
-                                padding:
-                                    "22px",
-                            }}
-                        >
-
+                        <div className="rw-card-controls">
                             {!cameraActive ? (
-
                                 <button
-                                    onClick={
-                                        startCamera
-                                    }
-                                    style={{
-                                        width:
-                                            "100%",
-                                        padding:
-                                            "15px",
-                                        border:
-                                            "none",
-                                        borderRadius:
-                                            "12px",
-                                        background:
-                                            "#15966b",
-                                        color:
-                                            "#ffffff",
-                                        fontSize:
-                                            "15px",
-                                        fontWeight:
-                                            "700",
-                                        cursor:
-                                            "pointer",
-                                        display:
-                                            "flex",
-                                        alignItems:
-                                            "center",
-                                        justifyContent:
-                                            "center",
-                                        gap:
-                                            "9px",
-                                    }}
+                                    onClick={startCamera}
+                                    className="rw-primary-btn"
                                 >
-
-                                    <Camera
-                                        size={19}
-                                    />
-
-                                    {t("reportWaste.startCamera")}
-
+                                    <Camera size={19} />
+                                    {t("reportWaste.startCamera", "Start Camera")}
                                 </button>
-
                             ) : (
-
                                 <button
-                                    onClick={
-                                        capturePhoto
-                                    }
-                                    style={{
-                                        width:
-                                            "100%",
-                                        padding:
-                                            "15px",
-                                        border:
-                                            "none",
-                                        borderRadius:
-                                            "12px",
-                                        background:
-                                            "#15966b",
-                                        color:
-                                            "#ffffff",
-                                        fontSize:
-                                            "15px",
-                                        fontWeight:
-                                            "700",
-                                        cursor:
-                                            "pointer",
-                                        display:
-                                            "flex",
-                                        alignItems:
-                                            "center",
-                                        justifyContent:
-                                            "center",
-                                        gap:
-                                            "9px",
-                                    }}
+                                    onClick={capturePhoto}
+                                    className="rw-primary-btn"
                                 >
-
-                                    <Camera
-                                        size={19}
-                                    />
-
-                                    {t("reportWaste.takePhoto")}
-
+                                    <Camera size={19} />
+                                    {t("reportWaste.takePhoto", "Take Photo")}
                                 </button>
-
                             )}
-
                         </div>
-
                     </div>
-
                 )}
 
-
                 {/* HIDDEN CANVAS */}
-
                 <canvas
-                    ref={
-                        canvasRef
-                    }
+                    ref={canvasRef}
                     style={{
-                        display:
-                            "none",
+                        display: "none",
                     }}
                 />
 
-
                 {/* CAPTURED IMAGE */}
-
                 {capturedImage && (
-
-                    <div
-                        style={{
-                            background:
-                                "#ffffff",
-                            border:
-                                "1px solid #e2ebe6",
-                            borderRadius:
-                                "22px",
-                            overflow:
-                                "hidden",
-                            boxShadow:
-                                "0 10px 35px rgba(22,55,43,0.05)",
-                        }}
-                    >
-
-                        <div
-                            style={{
-                                position:
-                                    "relative",
-                            }}
-                        >
-
+                    <div className="rw-card">
+                        <div style={{ position: "relative" }}>
                             <img
-                                src={
-                                    capturedImage
-                                }
+                                src={capturedImage}
                                 alt="Captured waste"
                                 style={{
-                                    width:
-                                        "100%",
-                                    maxHeight:
-                                        "500px",
-                                    objectFit:
-                                        "cover",
-                                    display:
-                                        "block",
-                                 }}
+                                    width: "100%",
+                                    maxHeight: "500px",
+                                    objectFit: "cover",
+                                    display: "block",
+                                }}
                             />
 
-
                             <button
-                                onClick={
-                                    retakePhoto
-                                }
-                                disabled={
-                                    analyzing ||
-                                    submitting
-                                }
-                                style={{
-                                    position:
-                                        "absolute",
-                                    top:
-                                        "15px",
-                                    right:
-                                        "15px",
-                                    border:
-                                        "none",
-                                    borderRadius:
-                                        "10px",
-                                    padding:
-                                        "9px 13px",
-                                    background:
-                                        "rgba(255,255,255,0.94)",
-                                    color:
-                                        "#234036",
-                                    fontWeight:
-                                        "700",
-                                    cursor:
-                                        "pointer",
-                                    display:
-                                        "flex",
-                                    alignItems:
-                                        "center",
-                                    gap:
-                                        "6px",
-                                }}
+                                onClick={retakePhoto}
+                                disabled={analyzing || submitting}
+                                className="rw-retake-btn"
                             >
-
-                                <RefreshCw
-                                    size={16}
-                                />
-
-                                {t("reportWaste.retakePhoto")}
-
+                                <RefreshCw size={16} />
+                                {t("reportWaste.retakePhoto", "Retake Photo")}
                             </button>
-
                         </div>
 
 
