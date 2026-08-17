@@ -388,13 +388,13 @@ export default function Home({
                                         <span className="severity-badge-high">HIGH SEVERITY</span>
                                     </div>
                                     <p className="scene-box-desc">
-                                        AI verifies detection categories & severity automatically with YOLOv8 and multimodal validation.
+                                        AI verifies detection categories & severity automatically with real-time neural vision and spatial scene analysis.
                                     </p>
                                 </div>
 
                                 <div className="intel-card-footer">
                                     <span>Verified Pipeline:</span>
-                                    <strong>YOLO + GEMINI TWO-STAGE AI</strong>
+                                    <strong>DUAL-ENGINE VISION AI</strong>
                                 </div>
                             </div>
                         </div>

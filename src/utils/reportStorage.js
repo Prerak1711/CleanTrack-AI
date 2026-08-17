@@ -230,7 +230,7 @@ export function saveReport(data) {
         sceneType: data.sceneType || null,
         sceneConfidence: typeof data.sceneConfidence === "number" ? data.sceneConfidence : null,
         yoloConfidence: typeof data.yoloConfidence === "number" ? data.yoloConfidence : null,
-        verificationSource: data.verificationSource || "YOLO + Gemini",
+        verificationSource: data.verificationSource || "Dual-Engine AI",
         wasteCategories: Array.isArray(data.wasteCategories) ? data.wasteCategories : [],
         verified: typeof data.verified === "boolean" ? data.verified : true,
 

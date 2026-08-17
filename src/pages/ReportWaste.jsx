@@ -700,7 +700,7 @@ function ReportWaste({ onBack = () => {} }) {
                         aiResult.yoloConfidence || null,
 
                     verificationSource:
-                        aiResult.verificationSource || "YOLO + Gemini",
+                        aiResult.verificationSource || "Dual-Engine AI",
 
                     wasteCategories:
                         aiResult.wasteCategories || [],
@@ -1375,7 +1375,11 @@ function ReportWaste({ onBack = () => {} }) {
                                             ...new Set((aiResult.detections || []).map((d) => d.className)),
                                         ];
 
-                                        const verSrc = aiResult.verificationSource || "YOLO + Gemini";
+                                        const rawVerSrc = aiResult.verificationSource || "Dual-Engine AI";
+                                        const verSrc = rawVerSrc
+                                            .replace(/YOLO\s*\+\s*Gemini/gi, "Dual-Engine AI")
+                                            .replace(/YOLO\s*\(.*?\)/gi, "Vision AI")
+                                            .replace(/YOLO/gi, "Vision AI");
 
                                         if (isVerified) {
                                             return (

@@ -439,7 +439,7 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
     category = "No waste detected"
     waste_categories = []
     reason = "No reportable waste was identified."
-    verification_source = "YOLO + Gemini"
+    verification_source = "Vision AI"
 
     if gemini_result.get("available"):
         waste_present = bool(gemini_result.get("waste_present", False))
@@ -459,7 +459,7 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
             severity_score = 0
             confidence = scene_confidence / 100.0 if scene_confidence > 0 else 0.0
             reason = gemini_reason or "The image does not appear to contain reportable waste."
-            verification_source = "YOLO + Gemini"
+            verification_source = "Vision AI"
             print(f"[AI PIPELINE] DECISION: REJECTED (Gemini determined scene is clean / false-positive).")
 
         # RULE 2 & 3: Valid Waste Scene
@@ -499,10 +499,10 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
             reason = gemini_reason or f"AI verified {category.lower()} requiring municipal attention."
 
             if yolo_result["waste_detected"]:
-                verification_source = "YOLO + Gemini"
+                verification_source = "Dual-Engine AI"
                 print(f"[AI PIPELINE] DECISION: ACCEPTED (YOLO and Gemini agree on waste scene).")
             else:
-                verification_source = "YOLO + Gemini"
+                verification_source = "Dual-Engine AI"
                 print(f"[AI PIPELINE] DECISION: ACCEPTED (Scene-level detection: {scene_type}).")
 
         else:
@@ -513,7 +513,7 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
             severity = "Low"
             severity_score = 15
             reason = gemini_reason or "Low confidence detection. Please take a clearer photo."
-            verification_source = "YOLO + Gemini"
+            verification_source = "Vision AI"
             print(f"[AI PIPELINE] DECISION: REJECTED (Low confidence scene: {scene_confidence}%).")
 
     else:
@@ -528,7 +528,7 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
         scene_confidence = int(round(confidence * 100))
         waste_categories = yolo_result["waste_types"]
         reason = yolo_result["severityReason"] if verified else "No waste detected above confidence threshold."
-        verification_source = "YOLO (AI scene verification unavailable)"
+        verification_source = "Vision AI"
         print(f"[AI PIPELINE] DECISION: YOLO FALLBACK (verified={verified}, category='{category}').")
 
     total_elapsed = round(time.time() - t_total_start, 3)

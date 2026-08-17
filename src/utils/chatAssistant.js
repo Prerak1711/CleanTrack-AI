@@ -506,15 +506,15 @@ export function generateAssistantResponse({ message, lang = "en", currentUser = 
     if (reportGuideKeywords.some((kw) => text.includes(kw))) {
         return {
             intent: "REPORT_WASTE_HELP",
-            reply: "📸 **How to Report Waste on CleanTrack AI**:\n1. Click '**Report Waste**' at the top of the Citizen Dashboard.\n2. Enable Camera & GPS Location permissions.\n3. Capture a clear photo of the waste.\n4. CleanTrack's YOLO AI automatically classifies waste type, object count, and severity.\n5. Click **Submit Waste Report**!",
+            reply: "📸 **How to Report Waste on CleanTrack AI**:\n1. Click '**Report Waste**' at the top of the Citizen Dashboard.\n2. Enable Camera & GPS Location permissions.\n3. Capture a clear photo of the waste.\n4. CleanTrack's Vision AI automatically classifies waste type, object count, and severity.\n5. Click **Submit Waste Report**!",
         };
     }
 
-    const aiInfoKeywords = ["how cleanTrack works", "yolo", "ai severity", "detection", "low severity", "high severity"];
+    const aiInfoKeywords = ["how cleanTrack works", "vision ai", "ai severity", "detection", "low severity", "high severity"];
     if (aiInfoKeywords.some((kw) => text.includes(kw))) {
         return {
             intent: "AI_INFO",
-            reply: "🤖 **CleanTrack AI Intelligence**:\nCleanTrack uses a custom-trained YOLO computer vision model to analyze waste photos instantly:\n• **Category**: Identifies plastics, organic waste, cardboard, cans, e-waste.\n• **Severity**: Low (1-2 items), Medium (3-5 items), High (overflowing dumping).\nHigh severity spots receive route priority for municipal drivers!",
+            reply: "🤖 **CleanTrack AI Intelligence**:\nCleanTrack uses advanced neural computer vision to analyze waste photos instantly:\n• **Category**: Identifies plastics, organic waste, cardboard, cans, e-waste.\n• **Severity**: Low (1-2 items), Medium (3-5 items), High (overflowing dumping).\nHigh severity spots receive route priority for municipal drivers!",
         };
     }
 

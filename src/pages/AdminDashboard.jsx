@@ -748,7 +748,7 @@ function AdminDashboard({ onBack }) {
 
                                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                                                 <div>
-                                                    <span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>STAGE 1 (YOLO):</span>
+                                                    <span style={{ color: "#64748b", display: "block", fontSize: "11px" }}>OBJECT DETECTION:</span>
                                                     <strong style={{ color: "#1e3a30" }}>
                                                         {report.objectCount ? `${report.objectCount} items` : "No objects"}
                                                         {report.yoloConfidence ? ` (${Math.round(report.yoloConfidence * 100)}%)` : ""}
