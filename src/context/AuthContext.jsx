@@ -81,8 +81,15 @@ function formatFirebaseError(error) {
             return "Please enter a valid email address.";
         case "auth/too-many-requests":
             return "Too many failed attempts. Please wait a moment and try again.";
-        default:
-            return error.message || "Authentication failed. Please try again.";
+        case "auth/internal-error":
+            return "A temporary database connection error occurred. Please try again.";
+        default: {
+            const rawMsg = error.message || "";
+            if (rawMsg.includes("database connection is closing") || rawMsg.includes("IndexedDB")) {
+                return "Browser database connection was resetting. Please tap sign in again.";
+            }
+            return rawMsg || "Authentication failed. Please try again.";
+        }
     }
 }
 
