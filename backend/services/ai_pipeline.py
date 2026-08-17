@@ -281,11 +281,17 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
         "4. Return ONLY the raw JSON object with NO markdown formatting or commentary."
     )
 
-    models_to_try = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]
+    endpoints_to_try = [
+        ("v1beta", "gemini-1.5-flash"),
+        ("v1beta", "gemini-2.0-flash"),
+        ("v1beta", "gemini-1.5-flash-latest"),
+        ("v1", "gemini-1.5-flash"),
+        ("v1beta", "gemini-1.5-pro"),
+    ]
     last_error = None
 
-    for model_name in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+    for api_version, model_name in endpoints_to_try:
+        url = f"https://generativelanguage.googleapis.com/{api_version}/models/{model_name}:generateContent?key={api_key}"
         payload = {
             "contents": [
                 {
@@ -327,10 +333,14 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
                         
                         parsed = json.loads(raw_text)
                         parsed["elapsed_seconds"] = round(time.time() - t_start, 3)
-                        parsed["model_used"] = model_name
+                        parsed["model_used"] = f"{api_version}/{model_name}"
                         return parsed
         except urllib.error.HTTPError as http_err:
-            last_error = f"HTTP {http_err.code}: {http_err.reason}"
+            try:
+                err_detail = http_err.read().decode("utf-8")
+                last_error = f"HTTP {http_err.code} ({http_err.reason}): {err_detail}"
+            except Exception:
+                last_error = f"HTTP {http_err.code}: {http_err.reason}"
             if http_err.code == 429:
                 time.sleep(0.5)
                 continue
