@@ -1259,542 +1259,295 @@ function ReportWaste({ onBack = () => {} }) {
                         {/* =================================================
                             LOCATION
                         ================================================= */}
-
-                        <div
-                            style={{
-                                padding:
-                                    "20px 22px",
-                                borderBottom:
-                                    "1px solid #edf2ef",
-                            }}
-                        >
-
-                            <div
-                                style={{
-                                    display:
-                                        "flex",
-                                    alignItems:
-                                        "center",
-                                    gap:
-                                        "9px",
-                                    marginBottom:
-                                        "10px",
-                                }}
-                            >
-
-                                <MapPin
-                                    size={19}
-                                    color="#15966b"
-                                />
-
+                        <div className="rw-location-section">
+                            <div className="rw-location-title-row">
+                                <MapPin size={19} color="#15966b" />
                                 <strong>
                                     {t("reportWaste.locationSection")}
                                 </strong>
-
                             </div>
 
-
                             {locationLoading && (
-
-                                <p
-                                    style={{
-                                        margin:
-                                            0,
-                                        color:
-                                            "#718078",
-                                        fontSize:
-                                            "14px",
-                                    }}
-                                >
+                                <p style={{ margin: 0, color: "var(--ct-text-muted, #718078)", fontSize: "14px" }}>
                                     {t("reportWaste.fetchingGps")}
                                 </p>
-
                             )}
 
-
                             {location && (
-
                                 <div>
-
-                                    <p
-                                        style={{
-                                            margin:
-                                                "0 0 10px",
-                                            color:
-                                                "#64756d",
-                                            fontSize:
-                                                "13px",
-                                            lineHeight:
-                                                "1.6",
-                                        }}
-                                    >
-
+                                    <p className="rw-location-coords-text">
                                         {t("reportWaste.latLong", {
                                             lat: location.latitude.toFixed(6),
                                             lng: location.longitude.toFixed(6),
                                         })}
-
                                         <br />
-
                                         {t("reportWaste.gpsAccuracy")}: ±
-                                        {
-                                            location.accuracy
-                                                ? Math.round(
-                                                    location.accuracy
-                                                )
-                                                : "N/A"
-                                        }{" "}
-                                        m
-
+                                        {location.accuracy ? Math.round(location.accuracy) : "N/A"} m
                                     </p>
 
-
                                     <a
-                                        href={
-                                            getMapUrl()
-                                        }
+                                        href={getMapUrl()}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        style={{
-                                            display:
-                                                "inline-flex",
-                                            alignItems:
-                                                "center",
-                                            gap:
-                                                "7px",
-                                            padding:
-                                                "9px 13px",
-                                            borderRadius:
-                                                "10px",
-                                            background:
-                                                "#edf8f3",
-                                            color:
-                                                "#167653",
-                                            fontWeight:
-                                                "700",
-                                            fontSize:
-                                                "12px",
-                                            textDecoration:
-                                                "none",
-                                        }}
+                                        className="rw-location-map-btn"
                                     >
-
-                                        <Map
-                                            size={15}
-                                        />
-
+                                        <Map size={15} />
                                         {t("reportWaste.locationSection")}
-
                                     </a>
-
                                 </div>
-
                             )}
-
 
                             {locationError && (
-
-                                <p
-                                    style={{
-                                        margin:
-                                            0,
-                                        color:
-                                            "#dc2626",
-                                        fontSize:
-                                            "13px",
-                                    }}
-                                >
+                                <p style={{ margin: 0, color: "#dc2626", fontSize: "13px" }}>
                                     {locationError}
                                 </p>
-
                             )}
-
                         </div>
-
 
                         {/* =================================================
                             AI ANALYSIS
                         ================================================= */}
-
-                        <div
-                            style={{
-                                padding:
-                                    "22px",
-                            }}
-                        >
-
+                        <div className="rw-analysis-section">
                             {analyzing && (
-
                                 <div
                                     style={{
-                                        padding:
-                                            "28px",
-                                        borderRadius:
-                                            "16px",
-                                        background:
-                                            "#f0faf5",
-                                        textAlign:
-                                            "center",
+                                        padding: "28px",
+                                        borderRadius: "16px",
+                                        background: "var(--ct-primary-light, #f0faf5)",
+                                        textAlign: "center",
                                     }}
                                 >
-
                                     <Loader2
                                         size={34}
                                         color="#15966b"
                                         style={{
-                                            animation:
-                                                "spin 1s linear infinite",
+                                            animation: "spin 1s linear infinite",
                                         }}
                                     />
-
-                                    <h3
-                                        style={{
-                                            margin:
-                                                "14px 0 6px",
-                                            color:
-                                                "#17352a",
-                                        }}
-                                    >
+                                    <h3 style={{ margin: "14px 0 6px", color: "var(--ct-text-main, #17352a)" }}>
                                         {t("reportWaste.analyzingImage")}
                                     </h3>
-
-                                    <p
-                                        style={{
-                                            margin:
-                                                0,
-                                            color:
-                                                "#718078",
-                                            fontSize:
-                                                "14px",
-                                        }}
-                                    >
+                                    <p style={{ margin: 0, color: "var(--ct-text-muted, #718078)", fontSize: "14px" }}>
                                         {t("reportWaste.analyzingSub")}
                                     </p>
-
                                 </div>
-
                             )}
 
+                            {aiResult && !analyzing && (
+                                <div>
+                                    {(() => {
+                                        const isVerified =
+                                            aiResult.verified === true ||
+                                            aiResult.wasteDetected === true ||
+                                            aiResult.waste_detected === true ||
+                                            aiResult.is_valid_report === true ||
+                                            aiResult.verificationStatus === "verified";
 
-                            {aiResult &&
-                                !analyzing && (
+                                        const SCENE_LABELS = {
+                                            overflowing_bin: "Overflowing Garbage Bin",
+                                            garbage_accumulation: "Garbage Pile / Accumulation",
+                                            roadside_dumping: "Roadside Waste Dumping",
+                                            scattered_waste: "Scattered Street Waste",
+                                            normal_waste: "Litter & Waste Items",
+                                        };
+                                        const sceneLabel =
+                                            SCENE_LABELS[aiResult.sceneType] ||
+                                            aiResult.category ||
+                                            "Waste Detected";
 
-                                    <div>
-                                        {/* ── AUTHORITATIVE VERIFICATION CHECK ──────────────────────
-                                            Use every field the backend can return.
-                                            "No waste detected" only if ALL are explicitly false/absent.
-                                        ─────────────────────────────────────────────────────────── */}
-                                        {(() => {
-                                            // Derive a single "isVerified" flag from all backend sources
-                                            const isVerified =
-                                                aiResult.verified === true ||
-                                                aiResult.wasteDetected === true ||
-                                                aiResult.waste_detected === true ||
-                                                aiResult.is_valid_report === true ||
-                                                aiResult.verificationStatus === "verified";
+                                        const isOverflow =
+                                            aiResult.sceneType === "overflowing_bin" ||
+                                            (typeof aiResult.sceneType === "string" && aiResult.sceneType.includes("overflow"));
 
-                                            // Scene-level label: prefer sceneType mapping, then category, then fallback
-                                            const SCENE_LABELS = {
-                                                overflowing_bin: "Overflowing Garbage Bin",
-                                                garbage_accumulation: "Garbage Pile / Accumulation",
-                                                roadside_dumping: "Roadside Waste Dumping",
-                                                scattered_waste: "Scattered Street Waste",
-                                                normal_waste: "Litter & Waste Items",
-                                            };
-                                            const sceneLabel =
-                                                SCENE_LABELS[aiResult.sceneType] ||
-                                                aiResult.category ||
-                                                "Waste Detected";
+                                        const displayConfidencePct =
+                                            typeof aiResult.sceneConfidence === "number"
+                                                ? aiResult.sceneConfidence
+                                                : typeof aiResult.yoloConfidence === "number"
+                                                    ? Math.round(aiResult.yoloConfidence * 100)
+                                                    : Math.round((aiResult.confidence || 0) * 100);
 
-                                            // Overflow-specific headline
-                                            const isOverflow =
-                                                aiResult.sceneType === "overflowing_bin" ||
-                                                (typeof aiResult.sceneType === "string" && aiResult.sceneType.includes("overflow"));
+                                        const objCount =
+                                            typeof aiResult.objectCount === "number"
+                                                ? aiResult.objectCount
+                                                : (aiResult.detections || []).length;
 
-                                            // Confidence: prefer sceneConfidence (Gemini), then yoloConfidence × 100, then confidence × 100
-                                            const displayConfidencePct =
-                                                typeof aiResult.sceneConfidence === "number"
-                                                    ? aiResult.sceneConfidence
-                                                    : typeof aiResult.yoloConfidence === "number"
-                                                        ? Math.round(aiResult.yoloConfidence * 100)
-                                                        : Math.round((aiResult.confidence || 0) * 100);
+                                        const uniqueClasses = [
+                                            ...new Set((aiResult.detections || []).map((d) => d.className)),
+                                        ];
 
-                                            // Object count
-                                            const objCount =
-                                                typeof aiResult.objectCount === "number"
-                                                    ? aiResult.objectCount
-                                                    : (aiResult.detections || []).length;
+                                        const verSrc = aiResult.verificationSource || "YOLO + Gemini";
 
-                                            // Unique detected class names
-                                            const uniqueClasses = [
-                                                ...new Set((aiResult.detections || []).map((d) => d.className)),
-                                            ];
-
-                                            // Verification source label
-                                            const verSrc = aiResult.verificationSource || "YOLO + Gemini";
-
-                                            if (isVerified) {
-                                                return (
-                                                    <>
-                                                        {/* ── VERIFIED SUCCESS CARD ───────────── */}
-                                                        <div
-                                                            style={{
-                                                                borderRadius: "14px",
-                                                                border: "1.5px solid #bbf7d0",
-                                                                background: "linear-gradient(135deg,#f0fdf4 0%,#dcfce7 100%)",
-                                                                padding: "18px 20px",
-                                                                marginBottom: "16px",
-                                                            }}
-                                                        >
-                                                            {/* badge + scene label row */}
-                                                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
-                                                                <div>
-                                                                    <span
-                                                                        style={{
-                                                                            display: "inline-flex",
-                                                                            alignItems: "center",
-                                                                            gap: "5px",
-                                                                            padding: "3px 10px",
-                                                                            borderRadius: "20px",
-                                                                            background: "#15803d",
-                                                                            color: "#ffffff",
-                                                                            fontSize: "11.5px",
-                                                                            fontWeight: "800",
-                                                                            marginBottom: "8px",
-                                                                            letterSpacing: "0.04em",
-                                                                        }}
-                                                                    >
-                                                                        ✓ {isOverflow ? t("reportWaste.overflowVerified", "Overflowing Waste Detected") : t("reportWaste.wasteVerified", "Waste Verified")}
-                                                                    </span>
-
-                                                                    <h2
-                                                                        style={{
-                                                                            margin: "0 0 4px",
-                                                                            fontSize: "21px",
-                                                                            fontWeight: "800",
-                                                                            color: "#0f2e1e",
-                                                                            lineHeight: "1.2",
-                                                                        }}
-                                                                    >
-                                                                        {sceneLabel}
-                                                                    </h2>
-                                                                </div>
-
-                                                                {/* Severity pill */}
-                                                                <div
+                                        if (isVerified) {
+                                            return (
+                                                <>
+                                                    {/* ── VERIFIED SUCCESS CARD ───────────── */}
+                                                    <div className="rw-ai-verified-card">
+                                                        {/* badge + scene label row */}
+                                                        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+                                                            <div>
+                                                                <span
                                                                     style={{
-                                                                        flexShrink: 0,
-                                                                        padding: "7px 14px",
-                                                                        borderRadius: "999px",
-                                                                        fontSize: "12px",
+                                                                        display: "inline-flex",
+                                                                        alignItems: "center",
+                                                                        gap: "5px",
+                                                                        padding: "3px 10px",
+                                                                        borderRadius: "20px",
+                                                                        background: "#15803d",
+                                                                        color: "#ffffff",
+                                                                        fontSize: "11.5px",
                                                                         fontWeight: "800",
-                                                                        background:
-                                                                            aiResult.severity === "High" ? "#fef2f2"
-                                                                                : aiResult.severity === "Medium" ? "#fffbeb"
-                                                                                    : "#f0fdf4",
-                                                                        color:
-                                                                            aiResult.severity === "High" ? "#dc2626"
-                                                                                : aiResult.severity === "Medium" ? "#d97706"
-                                                                                    : "#15803d",
-                                                                        border: `1px solid ${
-                                                                            aiResult.severity === "High" ? "#fecaca"
-                                                                                : aiResult.severity === "Medium" ? "#fde68a"
-                                                                                    : "#bbf7d0"
-                                                                        }`,
+                                                                        marginBottom: "8px",
+                                                                        letterSpacing: "0.04em",
                                                                     }}
                                                                 >
-                                                                    {t(`status.${(aiResult.severity || "low").toLowerCase()}`, aiResult.severity || "Low").toUpperCase()}
-                                                                </div>
+                                                                    ✓ {isOverflow ? t("reportWaste.overflowVerified", "Overflowing Waste Detected") : t("reportWaste.wasteVerified", "Waste Verified")}
+                                                                </span>
+
+                                                                <h2 className="rw-ai-verified-title">
+                                                                    {sceneLabel}
+                                                                </h2>
                                                             </div>
 
-                                                            {/* Stat grid */}
+                                                            {/* Severity pill */}
                                                             <div
                                                                 style={{
-                                                                    display: "grid",
-                                                                    gridTemplateColumns: "repeat(auto-fit, minmax(82px, 1fr))",
-                                                                    gap: "8px",
-                                                                    marginTop: "14px",
+                                                                    flexShrink: 0,
+                                                                    padding: "7px 14px",
+                                                                    borderRadius: "999px",
+                                                                    fontSize: "12px",
+                                                                    fontWeight: "800",
+                                                                    background:
+                                                                        aiResult.severity === "High" ? "#fef2f2"
+                                                                            : aiResult.severity === "Medium" ? "#fffbeb"
+                                                                                : "#f0fdf4",
+                                                                    color:
+                                                                        aiResult.severity === "High" ? "#dc2626"
+                                                                            : aiResult.severity === "Medium" ? "#d97706"
+                                                                                : "#15803d",
+                                                                    border: `1px solid ${
+                                                                        aiResult.severity === "High" ? "#fecaca"
+                                                                            : aiResult.severity === "Medium" ? "#fde68a"
+                                                                                : "#bbf7d0"
+                                                                    }`,
                                                                 }}
                                                             >
-                                                                {[
-                                                                    { label: t("reportWaste.confidenceScore", "AI Confidence"), value: `${displayConfidencePct}%` },
-                                                                    { label: t("reportWaste.detectedObjects", "Items Detected"), value: objCount },
-                                                                    { label: t("reportWaste.verificationLabel", "Verification"), value: verSrc, small: true },
-                                                                ].map(({ label, value, small }) => (
-                                                                    <div
-                                                                        key={label}
-                                                                        style={{
-                                                                            background: "#ffffff",
-                                                                            border: "1px solid #d1f0dc",
-                                                                            borderRadius: "10px",
-                                                                            padding: "10px 10px",
-                                                                            minWidth: 0,
-                                                                            overflow: "hidden",
-                                                                        }}
-                                                                    >
-                                                                        <div style={{ fontSize: "10.5px", color: "#64748b", fontWeight: "600", marginBottom: "3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                                                            {label}
-                                                                        </div>
-                                                                        <strong style={{ fontSize: small ? "11.5px" : "18px", color: "#0f2e1e", lineHeight: "1.1", wordBreak: "break-word" }}>
-                                                                            {value}
-                                                                        </strong>
-                                                                    </div>
-                                                                ))}
+                                                                {t(`status.${(aiResult.severity || "low").toLowerCase()}`, aiResult.severity || "Low").toUpperCase()}
                                                             </div>
                                                         </div>
 
-                                                        {/* AI Reasoning */}
-                                                        {(aiResult.severityReason || aiResult.reason) && (
-                                                            <div
-                                                                style={{
-                                                                    padding: "12px 15px",
-                                                                    borderRadius: "10px",
-                                                                    background: "#f8faf9",
-                                                                    border: "1px solid #e2ece6",
-                                                                    marginBottom: "14px",
-                                                                }}
-                                                            >
-                                                                <strong style={{ fontSize: "12px", color: "#263d33", display: "block", marginBottom: "4px" }}>
-                                                                    {t("reportWaste.aiReasoning", "AI Assessment")}
-                                                                </strong>
-                                                                <p style={{ margin: 0, color: "#52665e", fontSize: "13px", lineHeight: "1.45" }}>
-                                                                    {aiResult.severityReason || aiResult.reason}
-                                                                </p>
-                                                            </div>
-                                                        )}
-
-                                                        {/* Detected object tags */}
-                                                        {uniqueClasses.length > 0 && (
-                                                            <div style={{ marginBottom: "14px" }}>
-                                                                <strong style={{ display: "block", marginBottom: "7px", fontSize: "12px", color: "#475569" }}>
-                                                                    {t("reportWaste.detectedObjects", "Detected")} ({objCount} {t("reportWaste.itemsLabel", "items")})
-                                                                </strong>
-                                                                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                                                                    {uniqueClasses.map((item) => (
-                                                                        <span
-                                                                            key={item}
-                                                                            style={{
-                                                                                padding: "4px 10px",
-                                                                                borderRadius: "16px",
-                                                                                background: "#edf8f3",
-                                                                                color: "#167653",
-                                                                                fontSize: "12px",
-                                                                                fontWeight: "600",
-                                                                                border: "1px solid #c6ecd9",
-                                                                            }}
-                                                                        >
-                                                                            {t(`categories.${item}`, item)}
-                                                                        </span>
-                                                                    ))}
+                                                        {/* Stat grid */}
+                                                        <div
+                                                            style={{
+                                                                display: "grid",
+                                                                gridTemplateColumns: "repeat(auto-fit, minmax(82px, 1fr))",
+                                                                gap: "8px",
+                                                                marginTop: "14px",
+                                                            }}
+                                                        >
+                                                            {[
+                                                                { label: t("reportWaste.confidenceScore", "AI Confidence"), value: `${displayConfidencePct}%` },
+                                                                { label: t("reportWaste.detectedObjects", "Items Detected"), value: objCount },
+                                                                { label: t("reportWaste.verificationLabel", "Verification"), value: verSrc, small: true },
+                                                            ].map(({ label, value, small }) => (
+                                                                <div key={label} className="rw-stat-box">
+                                                                    <div className="rw-stat-label">
+                                                                        {label}
+                                                                    </div>
+                                                                    <strong className={`rw-stat-value ${small ? "small" : ""}`}>
+                                                                        {value}
+                                                                    </strong>
                                                                 </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* AI Reasoning */}
+                                                    {(aiResult.severityReason || aiResult.reason) && (
+                                                        <div className="rw-ai-reason-card">
+                                                            <strong className="rw-ai-reason-title">
+                                                                {t("reportWaste.aiReasoning", "AI Assessment")}
+                                                            </strong>
+                                                            <p className="rw-ai-reason-text">
+                                                                {aiResult.severityReason || aiResult.reason}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Detected object tags */}
+                                                    {uniqueClasses.length > 0 && (
+                                                        <div style={{ marginBottom: "16px" }}>
+                                                            <strong className="rw-field-label">
+                                                                {t("reportWaste.detectedObjects", "Detected")} ({objCount} {t("reportWaste.itemsLabel", "items")})
+                                                            </strong>
+                                                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                                                                {uniqueClasses.map((item) => (
+                                                                    <span key={item} className="rw-chip">
+                                                                        {t(`categories.${item}`, item)}
+                                                                    </span>
+                                                                ))}
                                                             </div>
-                                                        )}
-                                                    </>
-                                                );
-                                            }
-
-                                            // ── NO WASTE / REJECTED STATE ────────────────────────────
-                                            return (
-                                                <div
-                                                    style={{
-                                                        padding: "20px",
-                                                        borderRadius: "14px",
-                                                        background: "#fffbeb",
-                                                        border: "1.5px solid #fde68a",
-                                                        marginBottom: "18px",
-                                                        textAlign: "center",
-                                                    }}
-                                                >
-                                                    <div style={{ fontSize: "28px", marginBottom: "8px" }}>⚠️</div>
-                                                    <h3 style={{ margin: "0 0 6px", fontSize: "18px", fontWeight: "800", color: "#92400e" }}>
-                                                        {t("reportWaste.noWasteTitle", "No waste detected")}
-                                                    </h3>
-                                                    <p style={{ margin: "0 0 14px", fontSize: "13.5px", color: "#78350f", lineHeight: "1.5" }}>
-                                                        {aiResult.severityReason || aiResult.reason || t("reportWaste.noWasteDesc", "The image does not appear to contain reportable waste.")}
-                                                    </p>
-                                                    <button
-                                                        onClick={retakePhoto}
-                                                        type="button"
-                                                        style={{
-                                                            display: "inline-flex",
-                                                            alignItems: "center",
-                                                            gap: "6px",
-                                                            padding: "8px 16px",
-                                                            borderRadius: "8px",
-                                                            background: "#d97706",
-                                                            color: "#ffffff",
-                                                            border: "none",
-                                                            fontWeight: "700",
-                                                            fontSize: "13px",
-                                                            cursor: "pointer",
-                                                        }}
-                                                    >
-                                                        📷 {t("reportWaste.retakePhotoBtn", "Retake Photo")}
-                                                    </button>
-                                                </div>
+                                                        </div>
+                                                    )}
+                                                </>
                                             );
-                                        })()}
+                                        }
 
-                                        {/* DESCRIPTION */}
-
-
-                                        <div>
-
-                                            <label
+                                        {/* ── NO WASTE / REJECTED STATE ──────────────────────────── */}
+                                        return (
+                                            <div
                                                 style={{
-                                                    display:
-                                                        "block",
-                                                    marginBottom:
-                                                        "8px",
-                                                    fontSize:
-                                                        "13px",
-                                                    fontWeight:
-                                                        "700",
-                                                    color:
-                                                        "#263d33",
+                                                    padding: "20px",
+                                                    borderRadius: "14px",
+                                                    background: "#fffbeb",
+                                                    border: "1.5px solid #fde68a",
+                                                    marginBottom: "18px",
+                                                    textAlign: "center",
                                                 }}
                                             >
-                                                {t("reportWaste.descriptionLabel")}
-                                            </label>
+                                                <div style={{ fontSize: "28px", marginBottom: "8px" }}>⚠️</div>
+                                                <h3 style={{ margin: "0 0 6px", fontSize: "18px", fontWeight: "800", color: "#92400e" }}>
+                                                    {t("reportWaste.noWasteTitle", "No waste detected")}
+                                                </h3>
+                                                <p style={{ margin: "0 0 14px", fontSize: "13.5px", color: "#78350f", lineHeight: "1.5" }}>
+                                                    {aiResult.severityReason || aiResult.reason || t("reportWaste.noWasteDesc", "The image does not appear to contain reportable waste.")}
+                                                </p>
+                                                <button
+                                                    onClick={retakePhoto}
+                                                    type="button"
+                                                    style={{
+                                                        display: "inline-flex",
+                                                        alignItems: "center",
+                                                        gap: "6px",
+                                                        padding: "8px 16px",
+                                                        borderRadius: "8px",
+                                                        background: "#d97706",
+                                                        color: "#ffffff",
+                                                        border: "none",
+                                                        fontWeight: "700",
+                                                        fontSize: "13px",
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    📷 {t("reportWaste.retakePhotoBtn", "Retake Photo")}
+                                                </button>
+                                            </div>
+                                        );
+                                    })()}
 
-                                            <textarea
-                                                value={
-                                                    description
-                                                }
-                                                onChange={(
-                                                    event
-                                                ) =>
-                                                    setDescription(
-                                                        event
-                                                            .target
-                                                            .value
-                                                    )
-                                                }
-                                                placeholder={t("reportWaste.descriptionPlaceholder")}
-                                                rows={4}
-                                                style={{
-                                                    width:
-                                                        "100%",
-                                                    boxSizing:
-                                                        "border-box",
-                                                    resize:
-                                                        "vertical",
-                                                    padding:
-                                                        "13px 14px",
-                                                    border:
-                                                        "1px solid #dce7e1",
-                                                    borderRadius:
-                                                        "11px",
-                                                    outline:
-                                                        "none",
-                                                    fontFamily:
-                                                        "inherit",
-                                                    fontSize:
-                                                        "14px",
-                                                }}
-                                            />
+                                    {/* DESCRIPTION */}
+                                    <div>
+                                        <label className="rw-field-label">
+                                            {t("reportWaste.descriptionLabel", "Additional Notes / Landmarks (Optional)")}
+                                        </label>
 
-                                        </div>
+                                        <textarea
+                                            value={description}
+                                            onChange={(event) => setDescription(event.target.value)}
+                                            placeholder={t("reportWaste.descriptionPlaceholder", "e.g. Near the community garden gate, overflowing bin...")}
+                                            rows={4}
+                                            className="rw-textarea"
+                                        />
+                                    </div>
 
 
                                         {/* SUBMIT */}
