@@ -1,10 +1,8 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
     getAuth,
-    initializeAuth,
+    setPersistence,
     browserLocalPersistence,
-    browserSessionPersistence,
-    indexedDBLocalPersistence,
     GoogleAuthProvider,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
@@ -25,17 +23,17 @@ const firebaseConfig = {
     appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:123456789012:web:demo123456",
 };
 
-// Initialize Firebase App safely (preventing re-initialization during HMR or multi-tabs)
+// Initialize Firebase App safely
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Firebase Auth with browserLocalPersistence prioritized to avoid IndexedDB "database is closing" error
-let auth;
-try {
-    auth = initializeAuth(app, {
-        persistence: [browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence],
+// Initialize Firebase Auth
+const auth = getAuth(app);
+
+// Configure local persistence safely
+if (typeof window !== "undefined") {
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+        console.warn("Firebase persistence notice:", err);
     });
-} catch {
-    auth = getAuth(app);
 }
 
 const googleProvider = new GoogleAuthProvider();
