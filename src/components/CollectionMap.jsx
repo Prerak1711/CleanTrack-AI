@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -184,6 +184,42 @@ function CollectionMap({
         return typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng);
     });
 
+    // Group identical / overlapping coordinates and apply slight radial offset so all pins remain visible & clickable
+    const reportsWithDispersedPositions = useMemo(() => {
+        const coordMap = new Map();
+        
+        validReports.forEach((r) => {
+            const key = `${r.location.latitude.toFixed(5)},${r.location.longitude.toFixed(5)}`;
+            if (!coordMap.has(key)) coordMap.set(key, []);
+            coordMap.get(key).push(r);
+        });
+
+        return validReports.map((report) => {
+            const key = `${report.location.latitude.toFixed(5)},${report.location.longitude.toFixed(5)}`;
+            const group = coordMap.get(key);
+            if (!group || group.length <= 1) {
+                return { report, lat: report.location.latitude, lng: report.location.longitude };
+            }
+
+            const indexInGroup = group.findIndex((item) => item.id === report.id);
+            if (indexInGroup === 0) {
+                return { report, lat: report.location.latitude, lng: report.location.longitude };
+            }
+
+            // Disperse in a small circle (~15-20m radius) so every pin is distinct
+            const angle = (2 * Math.PI * indexInGroup) / group.length;
+            const offsetDist = 0.00018; // approx 18-20 meters
+            const latOffset = offsetDist * Math.cos(angle);
+            const lngOffset = (offsetDist / Math.max(0.1, Math.cos((report.location.latitude * Math.PI) / 180))) * Math.sin(angle);
+
+            return {
+                report,
+                lat: report.location.latitude + latOffset,
+                lng: report.location.longitude + lngOffset,
+            };
+        });
+    }, [validReports]);
+
     // Points for auto bounds
     const pointsForBounds = [];
     activeDrivers.forEach((d) => {
@@ -191,8 +227,8 @@ function CollectionMap({
             pointsForBounds.push([d.latitude, d.longitude]);
         }
     });
-    validReports.forEach((r) => {
-        pointsForBounds.push([r.location.latitude, r.location.longitude]);
+    reportsWithDispersedPositions.forEach(({ lat, lng }) => {
+        pointsForBounds.push([lat, lng]);
     });
 
     // Selected point for zooming
@@ -366,14 +402,14 @@ function CollectionMap({
                 })}
 
                 {/* REPORT MARKERS */}
-                {validReports.map((report) => {
+                {reportsWithDispersedPositions.map(({ report, lat, lng }) => {
                     const isSelected = report.id === selectedReportId;
                     const stopIndex = getStopOrderIndex(report.id);
 
                     return (
                         <Marker
-                            key={report.id || `${report.location.latitude}-${report.location.longitude}`}
-                            position={[report.location.latitude, report.location.longitude]}
+                            key={report.id || `${lat}-${lng}`}
+                            position={[lat, lng]}
                             icon={createReportIcon(report.severity, stopIndex, isSelected)}
                             eventHandlers={{
                                 click: () => onSelectReport(report),
