@@ -307,40 +307,39 @@ function ReportWaste({ onBack = () => {} }) {
             return;
         }
 
-        canvas.width =
-            video.videoWidth || 1280;
+        // Fast client-side image downscaling for lightning-fast uploads & instant AI inference
+        const rawW = video.videoWidth || 1280;
+        const rawH = video.videoHeight || 720;
+        const MAX_DIM = 800;
 
-        canvas.height =
-            video.videoHeight || 720;
+        let targetW = rawW;
+        let targetH = rawH;
 
-        const context =
-            canvas.getContext("2d");
+        if (rawW > MAX_DIM || rawH > MAX_DIM) {
+            if (rawW >= rawH) {
+                targetH = Math.round((rawH * MAX_DIM) / rawW);
+                targetW = MAX_DIM;
+            } else {
+                targetW = Math.round((rawW * MAX_DIM) / rawH);
+                targetH = MAX_DIM;
+            }
+        }
+
+        canvas.width = targetW;
+        canvas.height = targetH;
+
+        const context = canvas.getContext("2d");
 
         if (!context) {
-
-            setAiError(
-                "Unable to process the camera image."
-            );
-
+            setAiError("Unable to process the camera image.");
             return;
         }
 
-        context.drawImage(
-            video,
-            0,
-            0,
-            canvas.width,
-            canvas.height
-        );
+        context.drawImage(video, 0, 0, targetW, targetH);
 
-        const imageData =
-            canvas.toDataURL(
-                "image/jpeg",
-                0.9
-            );
+        const imageData = canvas.toDataURL("image/jpeg", 0.82);
 
         setCapturedImage(imageData);
-
         stopCamera();
 
         setAiResult(null);

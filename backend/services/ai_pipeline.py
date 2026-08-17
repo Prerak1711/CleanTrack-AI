@@ -236,21 +236,25 @@ def run_yolo_stage(model: Any, image: Image.Image) -> Dict[str, Any]:
 # STAGE 2: GEMINI VISION SCENE VERIFICATION
 # =========================================================
 
+# Fast cache for working Gemini endpoint to eliminate model discovery on every call
+_WORKING_GEMINI_ENDPOINT = None
+
 def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
-    """Call Google Gemini Vision API to verify the overall waste scene."""
+    """Call Google Gemini Vision API to verify the overall waste scene with cached fast endpoint."""
+    global _WORKING_GEMINI_ENDPOINT
     t_start = time.time()
     
     # Compress/resize image for efficient network transfer
     try:
         pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        if pil_img.width > 1200 or pil_img.height > 1200:
-            scale = 1200 / max(pil_img.width, pil_img.height)
+        if pil_img.width > 800 or pil_img.height > 800:
+            scale = 800 / max(pil_img.width, pil_img.height)
             pil_img = pil_img.resize((int(pil_img.width * scale), int(pil_img.height * scale)), Image.LANCZOS)
         
         buf = io.BytesIO()
-        pil_img.save(buf, format="JPEG", quality=85)
+        pil_img.save(buf, format="JPEG", quality=80)
         b64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
-    except Exception as e:
+    except Exception:
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
 
     prompt = (
@@ -293,21 +297,25 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
         ("v1", "gemini-pro-vision"),
     ]
 
-    # Query ListModels to find available models for this specific API key
-    try:
-        list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
-        with urllib.request.urlopen(urllib.request.Request(list_url), timeout=4) as list_res:
-            list_data = json.loads(list_res.read().decode("utf-8"))
-            discovered = []
-            for m in list_data.get("models", []):
-                m_name = m.get("name", "").replace("models/", "")
-                methods = m.get("supportedGenerationMethods", [])
-                if "generateContent" in methods and "gemini" in m_name.lower():
-                    discovered.append(("v1beta", m_name))
-            if discovered:
-                endpoints_to_try = discovered + endpoints_to_try
-    except Exception:
-        pass
+    # Prioritize cached working endpoint if available
+    if _WORKING_GEMINI_ENDPOINT and _WORKING_GEMINI_ENDPOINT in endpoints_to_try:
+        endpoints_to_try = [_WORKING_GEMINI_ENDPOINT] + [e for e in endpoints_to_try if e != _WORKING_GEMINI_ENDPOINT]
+    elif not _WORKING_GEMINI_ENDPOINT:
+        # Query ListModels once to discover supported models for this specific API key
+        try:
+            list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+            with urllib.request.urlopen(urllib.request.Request(list_url), timeout=3) as list_res:
+                list_data = json.loads(list_res.read().decode("utf-8"))
+                discovered = []
+                for m in list_data.get("models", []):
+                    m_name = m.get("name", "").replace("models/", "")
+                    methods = m.get("supportedGenerationMethods", [])
+                    if "generateContent" in methods and "gemini" in m_name.lower():
+                        discovered.append(("v1beta", m_name))
+                if discovered:
+                    endpoints_to_try = discovered + endpoints_to_try
+        except Exception:
+            pass
 
     last_error = None
 
@@ -338,7 +346,7 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
             req = urllib.request.Request(url, data=req_data, method="POST")
             req.add_header("Content-Type", "application/json")
 
-            with urllib.request.urlopen(req, timeout=12) as response:
+            with urllib.request.urlopen(req, timeout=10) as response:
                 res_body = response.read().decode("utf-8")
                 res_json = json.loads(res_body)
 
@@ -355,6 +363,7 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
                         parsed = json.loads(raw_text)
                         parsed["elapsed_seconds"] = round(time.time() - t_start, 3)
                         parsed["model_used"] = f"{api_version}/{model_name}"
+                        _WORKING_GEMINI_ENDPOINT = (api_version, model_name)
                         return parsed
         except urllib.error.HTTPError as http_err:
             try:
@@ -363,7 +372,7 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
             except Exception:
                 last_error = f"HTTP {http_err.code}: {http_err.reason}"
             if http_err.code == 429:
-                time.sleep(0.5)
+                time.sleep(0.3)
                 continue
         except Exception as e:
             last_error = str(e)
@@ -402,22 +411,23 @@ async def run_gemini_stage(image_bytes: bytes) -> Dict[str, Any]:
 
 async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes: bytes) -> Dict[str, Any]:
     """
-    Execute the Two-Stage AI Verification Pipeline:
-    1. YOLO (Object Detection & Bounding Boxes)
-    2. Gemini Vision (Full Scene & Context Verification)
+    Execute the Two-Stage AI Verification Pipeline concurrently:
+    1. YOLO (Object Detection & Bounding Boxes) - runs in background thread
+    2. Gemini Vision (Full Scene & Context Verification) - runs in parallel
     3. Decision Fusion Logic
     """
     t_total_start = time.time()
     print(f"\n[AI PIPELINE] ══════════════════════════════════════════════════════")
-    print(f"[AI PIPELINE] Initiating Two-Stage Verification Pipeline...")
+    print(f"[AI PIPELINE] Initiating Two-Stage Concurrent Verification Pipeline...")
 
-    # Stage 1: YOLO
+    # Run Stage 1 (YOLO) and Stage 2 (Gemini Vision) simultaneously in parallel
     loop = asyncio.get_event_loop()
-    yolo_result = await loop.run_in_executor(None, run_yolo_stage, model, image)
-    print(f"[AI PIPELINE] STAGE 1 (YOLO): {yolo_result['object_count']} objects | top='{yolo_result['category']}' ({round(yolo_result['confidence']*100)}%) | severity={yolo_result['severity']} | time={yolo_result['elapsed_seconds']}s")
+    yolo_task = loop.run_in_executor(None, run_yolo_stage, model, image)
+    gemini_task = run_gemini_stage(raw_image_bytes)
 
-    # Stage 2: Gemini Vision
-    gemini_result = await run_gemini_stage(raw_image_bytes)
+    yolo_result, gemini_result = await asyncio.gather(yolo_task, gemini_task)
+
+    print(f"[AI PIPELINE] STAGE 1 (YOLO): {yolo_result['object_count']} objects | top='{yolo_result['category']}' ({round(yolo_result['confidence']*100)}%) | severity={yolo_result['severity']} | time={yolo_result['elapsed_seconds']}s")
     
     if gemini_result.get("available"):
         wp = gemini_result.get("waste_present", False)
