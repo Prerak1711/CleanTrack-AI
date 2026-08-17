@@ -281,13 +281,34 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
         "4. Return ONLY the raw JSON object with NO markdown formatting or commentary."
     )
 
+    # Dynamic Model Discovery + Comprehensive Fallback List
     endpoints_to_try = [
         ("v1beta", "gemini-1.5-flash"),
         ("v1beta", "gemini-2.0-flash"),
+        ("v1beta", "gemini-1.5-flash-8b"),
+        ("v1beta", "gemini-2.5-flash"),
         ("v1beta", "gemini-1.5-flash-latest"),
-        ("v1", "gemini-1.5-flash"),
         ("v1beta", "gemini-1.5-pro"),
+        ("v1", "gemini-1.5-flash"),
+        ("v1", "gemini-pro-vision"),
     ]
+
+    # Query ListModels to find available models for this specific API key
+    try:
+        list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        with urllib.request.urlopen(urllib.request.Request(list_url), timeout=4) as list_res:
+            list_data = json.loads(list_res.read().decode("utf-8"))
+            discovered = []
+            for m in list_data.get("models", []):
+                m_name = m.get("name", "").replace("models/", "")
+                methods = m.get("supportedGenerationMethods", [])
+                if "generateContent" in methods and "gemini" in m_name.lower():
+                    discovered.append(("v1beta", m_name))
+            if discovered:
+                endpoints_to_try = discovered + endpoints_to_try
+    except Exception:
+        pass
+
     last_error = None
 
     for api_version, model_name in endpoints_to_try:
