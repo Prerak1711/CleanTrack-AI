@@ -285,16 +285,14 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
         "4. Return ONLY the raw JSON object with NO markdown formatting or commentary."
     )
 
-    # Dynamic Model Discovery + Comprehensive Fallback List
+    # Active Model List for Gemini Vision (v1beta)
     endpoints_to_try = [
-        ("v1beta", "gemini-1.5-flash"),
+        ("v1beta", "gemini-flash-latest"),
+        ("v1beta", "gemini-3.6-flash"),
+        ("v1beta", "gemini-3-flash-preview"),
+        ("v1beta", "gemini-2.5-pro"),
         ("v1beta", "gemini-2.0-flash"),
-        ("v1beta", "gemini-1.5-flash-8b"),
-        ("v1beta", "gemini-2.5-flash"),
-        ("v1beta", "gemini-1.5-flash-latest"),
-        ("v1beta", "gemini-1.5-pro"),
-        ("v1", "gemini-1.5-flash"),
-        ("v1", "gemini-pro-vision"),
+        ("v1beta", "gemini-1.5-flash"),
     ]
 
     # Prioritize cached working endpoint if available
