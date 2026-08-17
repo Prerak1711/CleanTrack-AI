@@ -21,6 +21,9 @@ import {
     Bell,
     User,
     Check,
+    Menu,
+    X,
+    Home as HomeIcon,
 } from "lucide-react";
 
 import {
@@ -71,6 +74,7 @@ function DriverDashboard({ onBack = () => {} }) {
     const [selectedReport, setSelectedReport] = useState(null);
     const [isRefreshingReports, setIsRefreshingReports] = useState(false);
     const [mobileTab, setMobileTab] = useState("home");
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     const [driverLocation, setDriverLocation] = useState(null);
     const [driverStatus, setDriverStatus] = useState("Online");
@@ -456,30 +460,153 @@ function DriverDashboard({ onBack = () => {} }) {
                     </div>
                 </div>
 
-                <div className="driver-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <ThemeToggle variant="compact" />
+                <div className="driver-header-right">
+                    <div className="desktop-header-controls">
+                        <ThemeToggle variant="compact" />
 
-                    <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`}>
-                        <span className="status-dot"></span>
-                        {isLocating ? "Locating..." : driverStatus === "Online" ? "Online" : "Offline"}
+                        <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`}>
+                            <span className="status-dot"></span>
+                            {isLocating ? "Locating..." : driverStatus === "Online" ? "Online" : "Offline"}
+                        </div>
+
+                        <button
+                            className="refresh-icon-btn"
+                            onClick={refreshReports}
+                            disabled={isRefreshingReports}
+                            title="Refresh Data"
+                        >
+                            <RefreshCw size={16} className={isRefreshingReports ? "spin-icon" : ""} />
+                        </button>
+
+                        {currentUser && (
+                            <button className="logout-pill-btn" onClick={logout} title="Logout">
+                                Logout
+                            </button>
+                        )}
                     </div>
 
-                    <button
-                        className="refresh-icon-btn"
-                        onClick={refreshReports}
-                        disabled={isRefreshingReports}
-                        title="Refresh Data"
-                    >
-                        <RefreshCw size={16} className={isRefreshingReports ? "spin-icon" : ""} />
-                    </button>
-
-                    {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title="Logout">
-                            Logout
+                    <div className="mobile-header-controls">
+                        <ThemeToggle variant="compact" />
+                        <button
+                            className="hamburger-btn"
+                            onClick={() => setMobileMenuOpen(true)}
+                            aria-label="Open Menu"
+                        >
+                            <Menu size={20} />
                         </button>
-                    )}
+                    </div>
                 </div>
             </header>
+
+            {/* MOBILE SLIDE-OUT MENU DRAWER */}
+            {mobileMenuOpen && (
+                <div className="mobile-menu-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
+                    <div className="mobile-menu-drawer" onClick={(e) => e.stopPropagation()}>
+                        <div className="drawer-head">
+                            <div className="driver-brand">
+                                <div className="brand-badge">{t("common.appName", "CleanTrack")} AI</div>
+                                <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--ct-text-main)", margin: 0 }}>
+                                    {t("driver.portalTitle", "Driver Operations")}
+                                </h2>
+                            </div>
+                            <button className="drawer-close" onClick={() => setMobileMenuOpen(false)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="drawer-body">
+                            {/* Live Status Badge in Drawer */}
+                            <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`} style={{ width: "fit-content" }}>
+                                <span className="status-dot"></span>
+                                <span>{isLocating ? "Locating GPS..." : driverStatus === "Online" ? "GPS Live Tracking Active" : "GPS Tracking Offline"}</span>
+                            </div>
+
+                            <div className="drawer-nav-section">
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        onBack();
+                                    }}
+                                >
+                                    <HomeIcon size={18} />
+                                    <span>Home / Citizen Portal</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("driver-requests");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <ListTodo size={18} />
+                                    <span>Today's Tasks ({pendingReports.length})</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("driver-map");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <MapIcon size={18} />
+                                    <span>Interactive Route Map</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("driver-route");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <Navigation size={18} />
+                                    <span>AI Route Optimization</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        refreshReports();
+                                    }}
+                                >
+                                    <RefreshCw size={18} className={isRefreshingReports ? "spin-icon" : ""} />
+                                    <span>{isRefreshingReports ? "Refreshing..." : "Refresh Live Data"}</span>
+                                </button>
+                            </div>
+
+                            <div className="drawer-divider-line" />
+
+                            <div className="drawer-controls-section">
+                                <ThemeToggle variant="drawer" />
+                            </div>
+
+                            {currentUser && (
+                                <div className="drawer-footer-user">
+                                    <div className="drawer-user-info">
+                                        <strong>👤 {driverName}</strong>
+                                        <span>{currentUser.email || "driver@cleantrack.org"}</span>
+                                    </div>
+                                    <button
+                                        className="drawer-logout-action"
+                                        onClick={() => {
+                                            setMobileMenuOpen(false);
+                                            logout();
+                                        }}
+                                    >
+                                        🚪 {t("common.logout", "Logout")}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* MAIN CONTENT CONTAINER */}
             <main className="driver-main-container">

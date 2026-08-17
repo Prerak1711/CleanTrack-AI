@@ -127,16 +127,10 @@ export function AuthProvider({ children }) {
                     const provider = providerId === "google.com" ? "google" : "firebase";
                     const session = createSessionObject(activeUser, provider);
                     setCurrentUser(session);
-                    if (session.role === "admin" || session.role === "municipal") {
-                        saveSession(session);
-                    }
+                    saveSession(session);
                 } else {
                     const storedSession = getStoredSession();
-                    if (
-                        storedSession &&
-                        (storedSession.role === "admin" ||
-                            storedSession.role === "municipal")
-                    ) {
+                    if (storedSession) {
                         setCurrentUser(storedSession);
                     } else {
                         setCurrentUser(null);
@@ -304,41 +298,36 @@ export function AuthProvider({ children }) {
     /*
      * Google Sign-In Function for Citizens
      * Supports brand new Google users and existing Google users as Citizens.
-     * Uses Popup on Desktop and Redirect on Mobile / Popup-blocked environments.
+     * Attempts popup authentication first (supported on all modern mobile & desktop browsers)
+     * and falls back to redirect authentication if popups are explicitly blocked.
      */
     const loginWithGoogle = async () => {
         setIsLoading(true);
         setAuthError(null);
 
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-            navigator.userAgent
-        );
-
         try {
-            if (isMobile) {
-                await signInWithRedirect(auth, googleProvider);
-                return { success: true };
-            } else {
-                try {
-                    const result = await signInWithPopup(auth, googleProvider);
-                    if (result && result.user) {
-                        const firebaseUser = result.user;
-                        const citizenSession = createSessionObject(firebaseUser, "google", "citizen");
-                        setCurrentUser(citizenSession);
-                        setIsLoading(false);
-                        return { success: true, user: citizenSession };
-                    }
-                } catch (popupError) {
-                    if (
-                        popupError.code === "auth/popup-blocked" ||
-                        popupError.code === "auth/popup-closed-by-user"
-                    ) {
-                        console.warn("Popup blocked/closed, falling back to signInWithRedirect...");
-                        await signInWithRedirect(auth, googleProvider);
-                        return { success: true };
-                    }
-                    throw popupError;
+            try {
+                const result = await signInWithPopup(auth, googleProvider);
+                if (result && result.user) {
+                    const firebaseUser = result.user;
+                    const citizenSession = createSessionObject(firebaseUser, "google", "citizen");
+                    setCurrentUser(citizenSession);
+                    saveSession(citizenSession);
+                    setIsLoading(false);
+                    return { success: true, user: citizenSession };
                 }
+            } catch (popupError) {
+                console.warn("Popup error:", popupError?.code, popupError?.message);
+                if (
+                    popupError?.code === "auth/popup-blocked" ||
+                    popupError?.code === "auth/popup-closed-by-user" ||
+                    popupError?.code === "auth/cancelled-popup-request"
+                ) {
+                    console.warn("Popup blocked or closed, falling back to signInWithRedirect...");
+                    await signInWithRedirect(auth, googleProvider);
+                    return { success: true };
+                }
+                throw popupError;
             }
         } catch (error) {
             console.error("Firebase Auth Error (loginWithGoogle):", error);

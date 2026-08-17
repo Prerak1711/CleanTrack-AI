@@ -20,6 +20,11 @@ import {
     Users,
     Camera,
     Check,
+    Menu,
+    X,
+    Home as HomeIcon,
+    BarChart3,
+    ShieldCheck,
 } from "lucide-react";
 
 import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
@@ -40,6 +45,7 @@ function AdminDashboard({ onBack }) {
     const [selectedDriverId, setSelectedDriverId] = useState(null);
     const [selectedReport, setSelectedReport] = useState(null);
     const [mobileTab, setMobileTab] = useState("overview");
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
 
     // Route state for inspecting a driver's route
@@ -324,30 +330,165 @@ function AdminDashboard({ onBack }) {
                     </div>
                 </div>
 
-                <div className="admin-header-right" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <ThemeToggle variant="compact" />
+                <div className="admin-header-right">
+                    <div className="desktop-header-controls">
+                        <ThemeToggle variant="compact" />
 
-                    <div className="live-sync-pill">
-                        <Radio size={13} className="pulse-icon" />
-                        Live Sync
+                        <div className="live-sync-pill">
+                            <Radio size={13} className="pulse-icon" />
+                            Live Sync
+                        </div>
+
+                        <button
+                            className="refresh-icon-btn"
+                            onClick={handleManualRefresh}
+                            disabled={isRefreshing}
+                            title="Refresh Data"
+                        >
+                            <RefreshCw size={16} className={isRefreshing ? "spin-icon" : ""} />
+                        </button>
+
+                        {currentUser && (
+                            <button className="logout-pill-btn" onClick={logout} title="Logout">
+                                Logout
+                            </button>
+                        )}
                     </div>
 
-                    <button
-                        className="refresh-icon-btn"
-                        onClick={handleManualRefresh}
-                        disabled={isRefreshing}
-                        title="Refresh Data"
-                    >
-                        <RefreshCw size={16} className={isRefreshing ? "spin-icon" : ""} />
-                    </button>
-
-                    {currentUser && (
-                        <button className="logout-pill-btn" onClick={logout} title="Logout">
-                            Logout
+                    <div className="mobile-header-controls">
+                        <ThemeToggle variant="compact" />
+                        <button
+                            className="hamburger-btn"
+                            onClick={() => setMobileMenuOpen(true)}
+                            aria-label="Open Menu"
+                        >
+                            <Menu size={20} />
                         </button>
-                    )}
+                    </div>
                 </div>
             </header>
+
+            {/* MOBILE SLIDE-OUT MENU DRAWER */}
+            {mobileMenuOpen && (
+                <div className="mobile-menu-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
+                    <div className="mobile-menu-drawer" onClick={(e) => e.stopPropagation()}>
+                        <div className="drawer-head">
+                            <div className="admin-brand">
+                                <div className="brand-badge">{t("common.appName", "CleanTrack")} AI</div>
+                                <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--ct-text-main)", margin: 0 }}>
+                                    {t("admin.title", "Admin Dashboard")}
+                                </h2>
+                            </div>
+                            <button className="drawer-close" onClick={() => setMobileMenuOpen(false)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="drawer-body">
+                            {/* Live Sync Status in Drawer */}
+                            <div className="live-sync-pill" style={{ width: "fit-content" }}>
+                                <Radio size={13} className="pulse-icon" />
+                                <span>Live Municipal Sync Active</span>
+                            </div>
+
+                            <div className="drawer-nav-section">
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        onBack();
+                                    }}
+                                >
+                                    <HomeIcon size={18} />
+                                    <span>Home / Citizen Portal</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("admin-overview");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <BarChart3 size={18} />
+                                    <span>Overview & KPIs</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("admin-map");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <MapIcon size={18} />
+                                    <span>Operational Fleet Map</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("admin-verification");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <ShieldCheck size={18} />
+                                    <span>Verification Reports ({pendingVerification.length})</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        const el = document.getElementById("admin-drivers");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <Truck size={18} />
+                                    <span>Active Driver Fleet ({activeDriversCount})</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        handleManualRefresh();
+                                    }}
+                                >
+                                    <RefreshCw size={18} className={isRefreshing ? "spin-icon" : ""} />
+                                    <span>{isRefreshing ? "Refreshing..." : "Refresh Live Data"}</span>
+                                </button>
+                            </div>
+
+                            <div className="drawer-divider-line" />
+
+                            <div className="drawer-controls-section">
+                                <ThemeToggle variant="drawer" />
+                            </div>
+
+                            {currentUser && (
+                                <div className="drawer-footer-user">
+                                    <div className="drawer-user-info">
+                                        <strong>🏛️ {currentUser.displayName || currentUser.name || "Municipal Admin"}</strong>
+                                        <span>{currentUser.email || "admin@cleantrack.gov"}</span>
+                                    </div>
+                                    <button
+                                        className="drawer-logout-action"
+                                        onClick={() => {
+                                            setMobileMenuOpen(false);
+                                            logout();
+                                        }}
+                                    >
+                                        🚪 {t("common.logout", "Logout")}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* MAIN CONTENT */}
             <main className="admin-main-container">
