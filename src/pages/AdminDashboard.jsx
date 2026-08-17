@@ -445,7 +445,7 @@ function AdminDashboard({ onBack }) {
                                     }}
                                 >
                                     <ShieldCheck size={18} />
-                                    <span>Verification Reports ({pendingVerification.length})</span>
+                                    <span>Verification Reports ({pendingReports.length})</span>
                                 </button>
 
                                 <button
@@ -457,7 +457,7 @@ function AdminDashboard({ onBack }) {
                                     }}
                                 >
                                     <Truck size={18} />
-                                    <span>Active Driver Fleet ({activeDriversCount})</span>
+                                    <span>Active Driver Fleet ({onlineDriversCount})</span>
                                 </button>
 
                                 <button
