@@ -15,6 +15,7 @@ import {
 import { saveReport } from "../utils/reportStorage";
 import { useAuth } from "../context/AuthContext";
 import ThemeToggle from "../components/ThemeToggle";
+import "./ReportWaste.css";
 
 function ReportWaste({ onBack = () => {} }) {
     const { t } = useTranslation();
@@ -1166,179 +1167,39 @@ function ReportWaste({ onBack = () => {} }) {
 
     return (
 
-        <div
-            className="report-page"
-            style={{
-                minHeight:
-                    "100vh",
-                background:
-                    "#f7faf8",
-            }}
-        >
-
+        <div className="report-page">
             {/* HEADER */}
-
-            <header
-                style={{
-                    background:
-                        "#ffffff",
-                    borderBottom:
-                        "1px solid #e5eee9",
-                }}
-            >
-
-                <div
-                    style={{
-                        maxWidth:
-                            "1180px",
-                        margin:
-                            "0 auto",
-                        padding:
-                            "18px 28px",
-                        display:
-                            "flex",
-                        alignItems:
-                            "center",
-                        justifyContent:
-                            "space-between",
-                    }}
-                >
-
+            <header className="report-header">
+                <div className="report-header-inner">
                     <button
                         onClick={onBack}
-                        style={{
-                            border:
-                                "none",
-                            background:
-                                "transparent",
-                            display:
-                                "inline-flex",
-                            alignItems:
-                                "center",
-                            gap:
-                                "8px",
-                            color:
-                                "#50645b",
-                            fontSize:
-                                "14px",
-                            fontWeight:
-                                "600",
-                            cursor:
-                                "pointer",
-                        }}
+                        className="report-back-btn"
                     >
-
-                        <ArrowLeft
-                            size={18}
-                        />
-
+                        <ArrowLeft size={18} />
                         Back
-
                     </button>
-
                     <ThemeToggle variant="compact" />
-
                 </div>
-
             </header>
 
-
             {/* MAIN */}
-
-            <main
-                style={{
-                    maxWidth:
-                        "900px",
-                    margin:
-                        "0 auto",
-                    padding:
-                        "clamp(20px, 4vw, 50px) 16px 80px",
-                }}
-            >
-
+            <main className="report-main-container">
                 {/* TITLE */}
-
-                <div
-                    style={{
-                        marginBottom:
-                            "32px",
-                    }}
-                >
-
-                    <p
-                        style={{
-                            margin:
-                                "0 0 10px",
-                            color:
-                                "#15966b",
-                            fontSize:
-                                "12px",
-                            fontWeight:
-                                "800",
-                            letterSpacing:
-                                "0.14em",
-                            textTransform:
-                                "uppercase",
-                        }}
-                    >
+                <div style={{ marginBottom: "32px" }}>
+                    <p className="report-tagline">
                         {t("reportWaste.tag", "AI WASTE DETECTION")}
                     </p>
-
-                    <h1
-                        style={{
-                            margin:
-                                0,
-                            fontSize:
-                                "clamp(38px, 6vw, 58px)",
-                            lineHeight:
-                                "1",
-                            letterSpacing:
-                                "-0.04em",
-                            color:
-                                "#10251c",
-                        }}
-                    >
+                    <h1 className="report-title">
                         {t("common.reportWaste", "Report Waste")}
                     </h1>
-
-                    <p
-                        style={{
-                            maxWidth:
-                                "650px",
-                            margin:
-                                "16px 0 0",
-                            color:
-                                "#64756d",
-                            fontSize:
-                                "16px",
-                            lineHeight:
-                                "1.7",
-                        }}
-                    >
+                    <p className="report-subtitle">
                         {t("reportWaste.subtitle", "Take a photo or upload an image. CleanTrack AI detects waste types, assesses severity, and automatically transmits coordinates to municipal drivers.")}
                     </p>
-
                 </div>
 
-
                 {/* CAMERA */}
-
                 {!capturedImage && (
-
-                    <div
-                        style={{
-                            background:
-                                "#ffffff",
-                            border:
-                                "1px solid #e2ebe6",
-                            borderRadius:
-                                "22px",
-                            overflow:
-                                "hidden",
-                            boxShadow:
-                                "0 10px 35px rgba(22,55,43,0.05)",
-                        }}
-                    >
+                    <div className="report-card">
 
                         <div
                             style={{

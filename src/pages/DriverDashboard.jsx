@@ -75,6 +75,7 @@ function DriverDashboard({ onBack = () => {} }) {
     const [isRefreshingReports, setIsRefreshingReports] = useState(false);
     const [mobileTab, setMobileTab] = useState("home");
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [taskFilter, setTaskFilter] = useState("pending");
 
     const [driverLocation, setDriverLocation] = useState(null);
     const [driverStatus, setDriverStatus] = useState("Online");
@@ -259,6 +260,13 @@ function DriverDashboard({ onBack = () => {} }) {
     const totalPoints = useMemo(() => {
         return reports.reduce((sum, r) => sum + (r.cleanPoints || 0), 0);
     }, [reports]);
+
+    const displayedReports = useMemo(() => {
+        if (taskFilter === "today") return todayReports;
+        if (taskFilter === "collected") return collectedReports;
+        if (taskFilter === "all") return reports;
+        return pendingReports;
+    }, [taskFilter, pendingReports, todayReports, collectedReports, reports]);
 
     // Haversine distance
     const getHaversineDistanceKm = (lat1, lon1, lat2, lon2) => {
@@ -704,38 +712,74 @@ function DriverDashboard({ onBack = () => {} }) {
                     )}
                 </section>
 
-                {/* 3. QUICK OVERVIEW STATS */}
+                {/* 3. QUICK OVERVIEW STATS (INTERACTIVE FILTERS) */}
                 <section className="driver-kpi-section" id="driver-overview">
-                    <div className="kpi-card">
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "pending" ? "active" : ""}`}
+                        onClick={() => {
+                            setTaskFilter("pending");
+                            const el = document.getElementById("driver-tasks");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <span className="kpi-title">{t("status.pending", "Pending Verification")}</span>
                         <strong className="kpi-count orange">{pendingReports.length}</strong>
-                    </div>
-                    <div className="kpi-card">
+                    </button>
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "today" ? "active" : ""}`}
+                        onClick={() => {
+                            setTaskFilter("today");
+                            const el = document.getElementById("driver-tasks");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <span className="kpi-title">{t("driver.todays", "Today's Tasks")}</span>
                         <strong className="kpi-count blue">{todayReports.length}</strong>
-                    </div>
-                    <div className="kpi-card">
+                    </button>
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "collected" ? "active" : ""}`}
+                        onClick={() => {
+                            setTaskFilter("collected");
+                            const el = document.getElementById("driver-tasks");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <span className="kpi-title">{t("status.collected", "Waste Collected")}</span>
                         <strong className="kpi-count green">{collectedReports.length}</strong>
-                    </div>
-                    <div className="kpi-card">
+                    </button>
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "all" ? "active" : ""}`}
+                        onClick={() => {
+                            setTaskFilter("all");
+                            const el = document.getElementById("driver-tasks");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <span className="kpi-title">{t("common.cleanPoints", "CleanPoints")}</span>
                         <strong className="kpi-count purple">{totalPoints}</strong>
-                    </div>
+                    </button>
                 </section>
 
                 {/* 4. COLLECTION REQUESTS LIST */}
                 <section className="driver-requests-section" id="driver-tasks">
                     <div className="section-header-row">
-                        <h2>{t("driver.collectionRequests", "Collection Requests")}</h2>
-                        <span className="pending-badge">{pendingReports.length} {t("status.pending", "Pending Verification")}</span>
+                        <h2>
+                            {taskFilter === "today" ? "Today's Tasks" : taskFilter === "collected" ? "Collected Waste Logs" : taskFilter === "all" ? "All Municipal Reports" : t("driver.collectionRequests", "Collection Requests")}
+                        </h2>
+                        <span className="pending-badge">
+                            {displayedReports.length} {taskFilter === "collected" ? "Collected" : taskFilter === "today" ? "Today" : t("status.pending", "Pending")}
+                        </span>
                     </div>
 
-                    {pendingReports.length === 0 ? (
+                    {displayedReports.length === 0 ? (
                         <div className="empty-requests-card">
                             <CheckCircle size={46} color="#16a34a" />
                             <h3>{t("driver.allClear", "All Clear!")}</h3>
-                            <p>{t("driver.noPending", "No pending waste pickups in your area.")}</p>
+                            <p>{taskFilter === "collected" ? "No waste marked as collected yet." : t("driver.noPending", "No pending waste pickups in your area.")}</p>
                             <button
                                 className="empty-refresh-btn"
                                 onClick={refreshReports}
@@ -747,7 +791,7 @@ function DriverDashboard({ onBack = () => {} }) {
                         </div>
                     ) : (
                         <div className="requests-cards-stack">
-                            {pendingReports.map((report, index) => (
+                            {displayedReports.map((report, index) => (
                                 <article className="driver-request-card" key={report.id || index}>
                                     {/* TOP ROW: CATEGORY, TIME, ID, SEVERITY */}
                                     <div className="card-header-bar">

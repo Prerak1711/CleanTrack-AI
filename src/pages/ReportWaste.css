@@ -1,0 +1,336 @@
+/* =========================================================
+   REPORT WASTE PAGE — CLEANTRACK CIVIC TECH THEME
+   Light Mode & Full Dark Mode Support
+   ========================================================= */
+
+.report-page {
+    min-height: 100vh;
+    background: #f8faf9;
+    color: #0f172a;
+    transition: background-color 0.25s ease, color 0.25s ease;
+    font-family: inherit;
+}
+
+.report-header {
+    background: #ffffff;
+    border-bottom: 1px solid #e5eee9;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.report-header-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.report-back-btn {
+    border: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #50645b;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.report-back-btn:hover {
+    color: #15803d;
+}
+
+.report-main-container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: clamp(20px, 4vw, 48px) 16px 80px;
+}
+
+.report-tagline {
+    margin: 0 0 8px;
+    color: #15803d;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.report-title {
+    margin: 0;
+    font-size: clamp(34px, 5.5vw, 52px);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    color: #10251c;
+    font-weight: 800;
+}
+
+.report-subtitle {
+    max-width: 650px;
+    margin: 14px 0 28px;
+    color: #64756d;
+    font-size: 15px;
+    line-height: 1.65;
+}
+
+.report-card {
+    background: #ffffff;
+    border: 1px solid #e2ebe6;
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 10px 35px rgba(22, 55, 43, 0.05);
+    margin-bottom: 24px;
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.report-card-inner {
+    padding: 24px;
+}
+
+.report-box-gray {
+    background: #f8faf9;
+    border: 1px solid #e5eee9;
+    border-radius: 14px;
+    padding: 16px;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.report-textarea {
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid #d4e2dc;
+    border-radius: 14px;
+    font-size: 14px;
+    background: #ffffff;
+    color: #10251c;
+    outline: none;
+    resize: vertical;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.report-textarea:focus {
+    border-color: #15803d;
+    box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.15);
+}
+
+.report-retake-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    border: none;
+    border-radius: 10px;
+    padding: 9px 14px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #10251c;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    backdrop-filter: blur(8px);
+    transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.report-retake-btn:hover {
+    transform: scale(1.02);
+}
+
+.report-success-wrapper {
+    min-height: 100vh;
+    background: #f8faf9;
+    padding: 40px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.report-success-card {
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+    background: #ffffff;
+    border-radius: 24px;
+    padding: clamp(24px, 5vw, 48px);
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e2ebe6;
+}
+
+/* =========================================================
+   DARK MODE OVERRIDES (.dark & [data-theme="dark"])
+   ========================================================= */
+
+.dark .report-page,
+[data-theme="dark"] .report-page {
+    background: #071A14 !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .report-header,
+[data-theme="dark"] .report-header {
+    background: #0D221B !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark .report-back-btn,
+[data-theme="dark"] .report-back-btn {
+    color: #A9BBB3 !important;
+}
+
+.dark .report-back-btn:hover,
+[data-theme="dark"] .report-back-btn:hover {
+    color: #19B866 !important;
+}
+
+.dark .report-tagline,
+[data-theme="dark"] .report-tagline {
+    color: #19B866 !important;
+}
+
+.dark .report-title,
+[data-theme="dark"] .report-title {
+    color: #F2F8F5 !important;
+}
+
+.dark .report-subtitle,
+[data-theme="dark"] .report-subtitle {
+    color: #A9BBB3 !important;
+}
+
+.dark .report-card,
+[data-theme="dark"] .report-card {
+    background: #102A21 !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    color: #F2F8F5 !important;
+    box-shadow: 0 10px 35px rgba(0, 0, 0, 0.35) !important;
+}
+
+.dark .report-card h3,
+.dark .report-card h4,
+[data-theme="dark"] .report-card h3,
+[data-theme="dark"] .report-card h4 {
+    color: #F2F8F5 !important;
+}
+
+.dark .report-card p,
+[data-theme="dark"] .report-card p {
+    color: #A9BBB3 !important;
+}
+
+.dark .report-box-gray,
+[data-theme="dark"] .report-box-gray {
+    background: #0A1F18 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .report-box-gray div,
+.dark .report-box-gray span,
+[data-theme="dark"] .report-box-gray div,
+[data-theme="dark"] .report-box-gray span {
+    color: #A9BBB3 !important;
+}
+
+.dark .report-box-gray strong,
+[data-theme="dark"] .report-box-gray strong {
+    color: #F2F8F5 !important;
+}
+
+.dark .report-textarea,
+[data-theme="dark"] .report-textarea {
+    background: #0A1F18 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .report-textarea::placeholder,
+[data-theme="dark"] .report-textarea::placeholder {
+    color: #718078 !important;
+}
+
+.dark .report-textarea:focus,
+[data-theme="dark"] .report-textarea:focus {
+    border-color: #19B866 !important;
+    box-shadow: 0 0 0 3px rgba(25, 184, 102, 0.2) !important;
+}
+
+.dark .report-retake-btn,
+[data-theme="dark"] .report-retake-btn {
+    background: rgba(16, 42, 33, 0.94) !important;
+    color: #19B866 !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+}
+
+.dark .report-success-wrapper,
+[data-theme="dark"] .report-success-wrapper {
+    background: #071A14 !important;
+}
+
+.dark .report-success-card,
+[data-theme="dark"] .report-success-card {
+    background: #102A21 !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    color: #F2F8F5 !important;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4) !important;
+}
+
+.dark .report-success-card h1,
+[data-theme="dark"] .report-success-card h1 {
+    color: #F2F8F5 !important;
+}
+
+.dark .report-success-card p,
+[data-theme="dark"] .report-success-card p {
+    color: #A9BBB3 !important;
+}
+
+/* Force override any legacy hardcoded white containers on report page in dark mode */
+.dark .report-page div[style*="background: #ffffff"],
+.dark .report-page div[style*="background: rgb(255, 255, 255)"],
+.dark .report-page div[style*="background-color: #ffffff"],
+.dark .report-page div[style*="background-color: rgb(255, 255, 255)"],
+.dark .report-page header[style*="background: #ffffff"],
+[data-theme="dark"] .report-page div[style*="background: #ffffff"],
+[data-theme="dark"] .report-page div[style*="background: rgb(255, 255, 255)"],
+[data-theme="dark"] .report-page header[style*="background: #ffffff"] {
+    background: #102A21 !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .report-page div[style*="background: #f8faf9"],
+.dark .report-page div[style*="background: #f7faf8"],
+.dark .report-page div[style*="background: #f0faf5"],
+[data-theme="dark"] .report-page div[style*="background: #f8faf9"],
+[data-theme="dark"] .report-page div[style*="background: #f7faf8"],
+[data-theme="dark"] .report-page div[style*="background: #f0faf5"] {
+    background: #0A1F18 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: #F2F8F5 !important;
+}
+
+.dark .report-page h1,
+.dark .report-page h2,
+.dark .report-page h3,
+.dark .report-page h4,
+[data-theme="dark"] .report-page h1,
+[data-theme="dark"] .report-page h2,
+[data-theme="dark"] .report-page h3,
+[data-theme="dark"] .report-page h4 {
+    color: #F2F8F5 !important;
+}
+
+.dark .report-page p[style*="color: #64756d"],
+.dark .report-page p[style*="color: #50645b"],
+.dark .report-page div[style*="color: #718078"],
+[data-theme="dark"] .report-page p[style*="color: #64756d"],
+[data-theme="dark"] .report-page p[style*="color: #50645b"],
+[data-theme="dark"] .report-page div[style*="color: #718078"] {
+    color: #A9BBB3 !important;
+}

@@ -47,6 +47,7 @@ function AdminDashboard({ onBack }) {
     const [mobileTab, setMobileTab] = useState("overview");
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [adminFilter, setAdminFilter] = useState("all");
 
     // Route state for inspecting a driver's route
     const [inspectedRouteData, setInspectedRouteData] = useState({
@@ -128,6 +129,14 @@ function AdminDashboard({ onBack }) {
     const highCount = useMemo(() => {
         return pendingReports.filter((r) => r.severity === "High").length;
     }, [pendingReports]);
+
+    const displayedReports = useMemo(() => {
+        if (adminFilter === "pending") return pendingReports;
+        if (adminFilter === "high") return reports.filter((r) => r.severity === "High");
+        if (adminFilter === "collected") return collectedReports;
+        if (adminFilter === "verified") return verifiedReports;
+        return reports;
+    }, [adminFilter, reports, pendingReports, collectedReports, verifiedReports]);
 
     // Drivers list with online/offline status
     const processedDrivers = useMemo(() => {
@@ -498,14 +507,28 @@ function AdminDashboard({ onBack }) {
                         <h2>{t("admin.title", "Admin Dashboard")}</h2>
                         <p>{t("admin.subtitle", "Municipal verification, fleet tracking & city-wide waste analytics.")}</p>
                     </div>
-                    <div className="total-reports-badge">
+                    <button
+                        className={`total-reports-badge ${adminFilter === "all" ? "active" : ""}`}
+                        onClick={() => {
+                            setAdminFilter("all");
+                            const el = document.getElementById("admin-verify");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         {t("admin.totalReports", `${reports.length} Total Reports`, { count: reports.length })}
-                    </div>
+                    </button>
                 </section>
 
-                {/* 2. 4-METRICS KPI GRID */}
+                {/* 2. 4-METRICS KPI GRID (INTERACTIVE FILTERS) */}
                 <section className="admin-kpi-grid">
-                    <div className="admin-kpi-card green">
+                    <button
+                        type="button"
+                        className="admin-kpi-card green"
+                        onClick={() => {
+                            const el = document.getElementById("admin-drivers");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <div className="kpi-icon-wrap">
                             <Truck size={20} />
                         </div>
@@ -514,9 +537,17 @@ function AdminDashboard({ onBack }) {
                             <strong className="kpi-num">{onlineDriversCount}</strong>
                             <span className="kpi-sub">{staleDriversCount} {t("admin.stale", "stale")} • {offlineDriversCount} {t("driver.offline", "offline")}</span>
                         </div>
-                    </div>
+                    </button>
 
-                    <div className="admin-kpi-card red">
+                    <button
+                        type="button"
+                        className={`admin-kpi-card red ${adminFilter === "high" ? "active" : ""}`}
+                        onClick={() => {
+                            setAdminFilter("high");
+                            const el = document.getElementById("admin-verify");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <div className="kpi-icon-wrap">
                             <AlertTriangle size={20} />
                         </div>
@@ -525,9 +556,17 @@ function AdminDashboard({ onBack }) {
                             <strong className="kpi-num">{highCount}</strong>
                             <span className="kpi-sub">{t("admin.immediateAction", "Immediate Action Needed")}</span>
                         </div>
-                    </div>
+                    </button>
 
-                    <div className="admin-kpi-card amber">
+                    <button
+                        type="button"
+                        className={`admin-kpi-card amber ${adminFilter === "collected" ? "active" : ""}`}
+                        onClick={() => {
+                            setAdminFilter("collected");
+                            const el = document.getElementById("admin-verify");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <div className="kpi-icon-wrap">
                             <Clock size={20} />
                         </div>
@@ -536,9 +575,17 @@ function AdminDashboard({ onBack }) {
                             <strong className="kpi-num">{collectedReports.length}</strong>
                             <span className="kpi-sub">{t("admin.readyVerification", "Ready for Verification")}</span>
                         </div>
-                    </div>
+                    </button>
 
-                    <div className="admin-kpi-card blue">
+                    <button
+                        type="button"
+                        className={`admin-kpi-card blue ${adminFilter === "verified" ? "active" : ""}`}
+                        onClick={() => {
+                            setAdminFilter("verified");
+                            const el = document.getElementById("admin-verify");
+                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                        }}
+                    >
                         <div className="kpi-icon-wrap">
                             <CheckCircle size={20} />
                         </div>
@@ -547,7 +594,7 @@ function AdminDashboard({ onBack }) {
                             <strong className="kpi-num">{verifiedReports.length}</strong>
                             <span className="kpi-sub">{t("admin.pointsDistributed", "CleanPoints Distributed")}</span>
                         </div>
-                    </div>
+                    </button>
                 </section>
 
                 {/* 3. OPERATIONAL FLEET MAP */}
@@ -591,11 +638,15 @@ function AdminDashboard({ onBack }) {
                 {/* 4. COLLECTION / VERIFICATION REPORTS LIST */}
                 <section className="admin-verification-section" id="admin-verify">
                     <div className="section-title-row">
-                        <h2>{t("admin.collectionReports", "Collection Reports")}</h2>
-                        <span className="pending-pill">{pendingReports.length} {t("status.pending", "Pending Verification")}</span>
+                        <h2>
+                            {adminFilter === "high" ? "High Priority Reports" : adminFilter === "collected" ? "Awaiting Verification" : adminFilter === "verified" ? "Municipally Verified Reports" : t("admin.collectionReports", "Collection Reports")}
+                        </h2>
+                        <span className="pending-pill">
+                            {displayedReports.length} {adminFilter === "all" ? "Total" : adminFilter}
+                        </span>
                     </div>
 
-                    {reports.length === 0 ? (
+                    {displayedReports.length === 0 ? (
                         <div className="empty-reports-panel">
                             <FileCheck size={44} color="#94a3b8" />
                             <h3>{t("admin.noReportsInSystem", "No Reports in System")}</h3>
@@ -603,7 +654,7 @@ function AdminDashboard({ onBack }) {
                         </div>
                     ) : (
                         <div className="admin-reports-stack">
-                            {reports.map((report) => {
+                            {displayedReports.map((report) => {
                                 const isVerified = report.verificationStatus === "verified" || report.status === "verified";
                                 const isCollected = report.status === "collected";
 

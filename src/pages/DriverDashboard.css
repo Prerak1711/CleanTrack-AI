@@ -663,12 +663,25 @@ html, body {
     text-align: center;
     gap: 2px;
     min-width: 0;
-    transition: transform 0.15s ease;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .kpi-card:hover {
     transform: translateY(-2px);
     border-color: var(--ct-primary-border);
+    box-shadow: 0 6px 18px rgba(22, 55, 43, 0.08);
+}
+
+.kpi-card:active {
+    transform: scale(0.96);
+}
+
+.kpi-card.active {
+    border-color: var(--ct-primary);
+    background: var(--ct-primary-light);
+    box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.25);
 }
 
 .kpi-title {
@@ -1002,13 +1015,17 @@ html, body {
     justify-content: center;
     gap: 6px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-open-maps:hover {
     background: var(--ct-primary-light);
     border-color: var(--ct-primary-border);
     color: var(--ct-primary);
+}
+
+.btn-open-maps:active {
+    transform: scale(0.96);
 }
 
 .btn-mark-collected {
@@ -1026,12 +1043,16 @@ html, body {
     gap: 6px;
     cursor: pointer;
     box-shadow: 0 2px 10px rgba(21, 128, 61, 0.2);
-    transition: background 0.15s ease, transform 0.15s ease;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-mark-collected:hover {
     background: var(--ct-primary-hover);
     transform: translateY(-1px);
+}
+
+.btn-mark-collected:active {
+    transform: scale(0.96);
 }
 
 .collected-badge-pill {

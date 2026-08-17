@@ -455,6 +455,24 @@ html, body {
     border-radius: var(--ct-radius-pill);
     font-size: 11.5px;
     font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.total-reports-badge:hover {
+    background: var(--ct-primary);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.total-reports-badge:active {
+    transform: scale(0.96);
+}
+
+.total-reports-badge.active {
+    background: var(--ct-primary);
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.3);
 }
 
 /* ==========================================================================
@@ -484,12 +502,26 @@ html, body {
     align-items: flex-start;
     gap: 10px;
     min-width: 0;
-    transition: transform 0.15s ease;
+    cursor: pointer;
+    user-select: none;
+    text-align: left;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .admin-kpi-card:hover {
     transform: translateY(-2px);
     border-color: var(--ct-primary-border);
+    box-shadow: 0 6px 18px rgba(22, 55, 43, 0.08);
+}
+
+.admin-kpi-card:active {
+    transform: scale(0.96);
+}
+
+.admin-kpi-card.active-kpi {
+    border-color: var(--ct-primary);
+    background: var(--ct-primary-light);
+    box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.25);
 }
 
 .kpi-icon-wrap {
@@ -848,13 +880,17 @@ html, body {
     justify-content: center;
     gap: 6px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-view-map:hover {
     background: var(--ct-primary-light);
     border-color: var(--ct-primary-border);
     color: var(--ct-primary);
+}
+
+.btn-view-map:active {
+    transform: scale(0.96);
 }
 
 .btn-verify-dominant {
@@ -872,12 +908,16 @@ html, body {
     gap: 6px;
     cursor: pointer;
     box-shadow: 0 2px 10px rgba(21, 128, 61, 0.2);
-    transition: background 0.15s ease, transform 0.15s ease;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-verify-dominant:hover {
     background: var(--ct-primary-hover);
     transform: translateY(-1px);
+}
+
+.btn-verify-dominant:active {
+    transform: scale(0.96);
 }
 
 .verified-done-chip {
@@ -1001,13 +1041,17 @@ html, body {
     justify-content: center;
     gap: 6px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .btn-inspect-route:hover {
     background: var(--ct-primary-light);
     border-color: var(--ct-primary-border);
     color: var(--ct-primary);
+}
+
+.btn-inspect-route:active {
+    transform: scale(0.96);
 }
 
 /* ==========================================================================
