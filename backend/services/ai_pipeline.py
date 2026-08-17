@@ -88,7 +88,7 @@ def get_gemini_api_key() -> Optional[str]:
 # =========================================================
 
 def calculate_yolo_severity(detections: List[Dict[str, Any]], image_width: int, image_height: int) -> Dict[str, Any]:
-    """Calculate severity based on YOLO bounding boxes, coverage, and hazardous objects."""
+    """Calculate realistic waste severity based on object count, physical image coverage, and density."""
     if not detections:
         return {
             "severity": "Low",
@@ -99,49 +99,60 @@ def calculate_yolo_severity(detections: List[Dict[str, Any]], image_width: int, 
     object_count = len(detections)
     image_area = max(1, image_width * image_height)
     total_waste_area = 0
-    high_risk_objects = []
+    hazard_objects = []
 
     for d in detections:
         x1, y1, x2, y2 = d["box"]
         w = max(0, x2 - x1)
         h = max(0, y2 - y1)
         total_waste_area += (w * h)
-        if d["className"] in HIGH_RISK_WASTE:
-            high_risk_objects.append(d["className"])
+        if d.get("className") in ["hazardous_waste", "medical_waste", "chemical_waste"]:
+            hazard_objects.append(d["className"])
 
     coverage = total_waste_area / image_area
     severity_score = 0
 
-    if object_count >= 8:
-        severity_score += 50
+    # 1. Object Count Weighting (realistic municipal scale)
+    if object_count >= 15:
+        severity_score += 40
+    elif object_count >= 8:
+        severity_score += 25
     elif object_count >= 4:
-        severity_score += 30
-    elif object_count >= 2:
         severity_score += 15
+    elif object_count >= 2:
+        severity_score += 10
     else:
         severity_score += 5
 
-    if coverage >= 0.35:
-        severity_score += 40
-    elif coverage >= 0.15:
-        severity_score += 25
-    elif coverage >= 0.05:
-        severity_score += 10
+    # 2. Visual Coverage Weighting (volume / physical size of waste)
+    if coverage >= 0.45:
+        severity_score += 50
+    elif coverage >= 0.25:
+        severity_score += 35
+    elif coverage >= 0.10:
+        severity_score += 20
+    else:
+        severity_score += 5
 
-    if high_risk_objects:
+    # 3. Hazardous items bonus
+    if hazard_objects:
         severity_score += 30
 
     severity_score = min(severity_score, 100)
 
-    if severity_score >= 60 or high_risk_objects:
+    # Realistic Severity Thresholds:
+    # High (>= 65): Massive accumulation, overflowing piles, or heavy dumping
+    # Medium (30 - 64): Moderate scattered litter or multi-item clusters
+    # Low (< 30): Small individual litter items (1-4 pieces)
+    if severity_score >= 65:
         severity = "High"
-        reason = "High volume of litter or hazardous items detected."
-    elif severity_score >= 25:
+        reason = f"High volume waste accumulation ({object_count} items, {round(coverage * 100)}% coverage)."
+    elif severity_score >= 30 or object_count >= 6:
         severity = "Medium"
-        reason = "Moderate accumulation of waste detected."
+        reason = f"Moderate scattered litter ({object_count} items, {round(coverage * 100)}% coverage)."
     else:
         severity = "Low"
-        reason = f"Small amount of waste detected ({object_count} item{'s' if object_count != 1 else ''})."
+        reason = f"Small isolated waste detected ({object_count} item{'s' if object_count != 1 else ''})."
 
     return {
         "severity": severity,
@@ -243,22 +254,30 @@ def _call_gemini_vision_api(image_bytes: bytes, api_key: str) -> Dict[str, Any]:
         b64_image = base64.b64encode(image_bytes).decode("utf-8")
 
     prompt = (
-        "You are the AI Scene Verifier for CleanTrack AI, a municipal civic waste management platform in India.\n"
-        "Analyze this image independently to determine if visible, reportable waste, litter, garbage piles, overflowing bins, roadside dumping, or trash accumulation is present.\n\n"
+        "You are the AI Vision and Object Classifier for CleanTrack AI, a municipal civic waste management platform.\n"
+        "Analyze this image carefully to:\n"
+        "1. Determine if visible waste, litter, garbage, or dumping is present.\n"
+        "2. Accurately identify the exact object kind / primary waste type (e.g. 'Plastic Bottle', 'Cardboard Packaging', 'Organic / Food Waste', 'Beverage Can', 'Plastic Bag / Wrapper', 'Glass Bottle', 'Construction Debris', 'Electronic Waste', 'Mixed Litter', 'Overflowing Bin').\n"
+        "3. List specifically identified items and material categories.\n\n"
         "Return STRICT JSON adhering to this exact schema:\n"
         "{\n"
         '  "waste_present": true or false,\n'
+        '  "primary_waste_type": "Specific name of primary waste item/kind (e.g. Plastic Bottle, Organic Waste, Cardboard Box, Metal Can)",\n'
         '  "scene_type": "clean" | "normal_waste" | "scattered_waste" | "overflowing_bin" | "garbage_accumulation" | "roadside_dumping" | "unknown",\n'
         '  "severity": "low" | "medium" | "high",\n'
-        '  "waste_categories": ["list of visible waste categories e.g. plastic, organic, paper, metal, construction debris"],\n'
+        '  "waste_categories": ["Plastic", "Organic", "Paper", "Metal", "Glass", "E-Waste", "Debris"],\n'
+        '  "detected_items": ["list of specifically identified items, e.g. PET water bottle, chip packet, apple core"],\n'
         '  "scene_confidence": integer between 0 and 100,\n'
         '  "reason": "concise explanation of scene findings (1-2 sentences)",\n'
         '  "is_valid_report": true or false\n'
         "}\n\n"
         "CRITICAL RULES:\n"
-        "1. If the photo shows a clean road, clean street, normal room, selfie, person, animal, vehicle, building, or non-waste items, set waste_present=false, scene_type='clean', severity='low', scene_confidence=95, is_valid_report=false.\n"
-        "2. If the photo clearly shows overflowing bins, dumps, or garbage accumulation, set waste_present=true, appropriate scene_type, severity='high' (or 'medium' for regular litter), is_valid_report=true.\n"
-        "3. Do NOT assume or guess. If in doubt, return is_valid_report=false.\n"
+        "1. If the photo shows a clean road, clean street, normal room, selfie, person, animal, vehicle, building, or non-waste items, set waste_present=false, primary_waste_type='None', scene_type='clean', severity='low', scene_confidence=95, is_valid_report=false.\n"
+        "2. Severity standards:\n"
+        "   - 'low': Small/minor isolated litter (1 to 4 items, e.g. a cup, plastic wrapper, water bottle, paper bag).\n"
+        "   - 'medium': Moderate scattered litter (5 to 10 items) or a full street trash can.\n"
+        "   - 'high': Large overflowing dumps, massive roadside waste mounds, hazardous chemical/biohazard spills, or heavy street-blocking garbage.\n"
+        "3. Accurately identify the object type (e.g., distinguish between plastic packaging vs cardboard vs organic food waste).\n"
         "4. Return ONLY the raw JSON object with NO markdown formatting or commentary."
     )
 
@@ -417,26 +436,33 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
             verified = True
             waste_detected = True
 
-            # Determine human-readable category
-            if scene_type in SCENE_TYPE_MAPPINGS and scene_type not in ["clean", "normal_waste"]:
+            # Determine accurate object kind & human-readable category
+            gemini_primary = str(gemini_result.get("primary_waste_type") or "").strip()
+            
+            if scene_type in ["overflowing_bin", "garbage_accumulation", "roadside_dumping"] and scene_type in SCENE_TYPE_MAPPINGS:
                 category = SCENE_TYPE_MAPPINGS[scene_type]
-            elif yolo_result["waste_detected"] and yolo_result["category"] != "Unknown":
+            elif gemini_primary and gemini_primary.lower() not in ["none", "unknown", "clean", ""]:
+                category = gemini_primary
+            elif yolo_result["waste_detected"] and yolo_result["category"] not in ["Unknown", "Unlabeled-litter", "Other-litter"]:
                 category = yolo_result["category"]
             elif waste_categories:
                 category = f"{waste_categories[0].capitalize()} Waste"
             else:
                 category = "Mixed Municipal Waste"
 
-            # Determine severity
-            if scene_type in ["overflowing_bin", "garbage_accumulation", "roadside_dumping"] or gemini_severity == "High" or yolo_result["severity"] == "High":
+            # Determine realistic severity
+            if (scene_type in ["overflowing_bin", "garbage_accumulation", "roadside_dumping"] and (gemini_severity == "High" or yolo_result["severity"] == "High")) or (yolo_result["severity"] == "High" and gemini_severity == "High"):
                 severity = "High"
-                severity_score = max(85, yolo_result["severityScore"])
-            elif gemini_severity == "Medium" or yolo_result["severity"] == "Medium":
+                severity_score = max(80, yolo_result["severityScore"])
+            elif (yolo_result["object_count"] <= 4 and yolo_result["severity"] == "Low" and gemini_severity != "High") or (scene_type == "normal_waste" and yolo_result["severity"] == "Low"):
+                severity = "Low"
+                severity_score = max(15, yolo_result["severityScore"])
+            elif gemini_severity == "Medium" or yolo_result["severity"] == "Medium" or yolo_result["object_count"] >= 5:
                 severity = "Medium"
-                severity_score = max(55, yolo_result["severityScore"])
+                severity_score = max(45, yolo_result["severityScore"])
             else:
                 severity = "Low"
-                severity_score = max(25, yolo_result["severityScore"])
+                severity_score = max(15, yolo_result["severityScore"])
 
             confidence = max(yolo_result["confidence"], scene_confidence / 100.0)
             reason = gemini_reason or f"AI verified {category.lower()} requiring municipal attention."
@@ -554,6 +580,8 @@ async def verify_waste_two_stage(model: Any, image: Image.Image, raw_image_bytes
         "wasteCategories": waste_categories if waste_categories else yolo_result["waste_types"],
         "wasteTypes": waste_categories if waste_categories else yolo_result["waste_types"],
         "category": category,
+        "primaryWasteType": gemini_result.get("primary_waste_type") if gemini_result.get("available") else category,
+        "detectedItems": gemini_result.get("detected_items", []) if gemini_result.get("available") else [category],
         "reason": reason,
         "verificationSource": verification_source,
         "is_valid_report": verified,
