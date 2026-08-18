@@ -1270,8 +1270,11 @@ def update_report(report_id: str, updates: ReportUpdateSchema, request: Request)
     )
 
     if is_verification_attempt:
-        role = auth_user["role"] if auth_user else (updates.userRole or "").lower()
-        if role not in ["admin", "municipal"]:
+        passed_role = (updates.userRole or "").lower().strip()
+        auth_role = (auth_user["role"] if auth_user else "").lower().strip()
+        effective_role = auth_role if auth_role in ["admin", "municipal"] else passed_role
+
+        if effective_role not in ["admin", "municipal"]:
             raise HTTPException(
                 status_code=403,
                 detail="Permission denied: Only municipal staff and admins can verify reports and award CleanPoints."

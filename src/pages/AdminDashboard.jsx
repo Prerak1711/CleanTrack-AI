@@ -27,7 +27,7 @@ import {
     ShieldCheck,
 } from "lucide-react";
 
-import { getAllReports, asyncFetchAllReports, verifyReport } from "../utils/reportStorage";
+import { getAllReports, asyncFetchAllReports, verifyReport, asyncVerifyReport, asyncVerifyAllReports } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
 import CollectionMap from "../components/CollectionMap";
 import ThemeToggle from "../components/ThemeToggle";
@@ -113,13 +113,17 @@ function AdminDashboard({ onBack }) {
         };
     }, []);
 
+    // State for tracking active verification progress
+    const [verifyingIds, setVerifyingIds] = useState(new Set());
+    const [isVerifyingAll, setIsVerifyingAll] = useState(false);
+
     // Filter Reports
     const pendingReports = useMemo(() => {
-        return reports.filter((r) => r.status !== "collected" && r.status !== "verified");
+        return reports.filter((r) => r.status !== "collected" && r.status !== "verified" && r.verificationStatus !== "verified");
     }, [reports]);
 
     const collectedReports = useMemo(() => {
-        return reports.filter((r) => r.status === "collected");
+        return reports.filter((r) => (r.status === "collected" || (r.status === "reported" && r.verificationStatus !== "verified")) && r.status !== "verified" && r.verificationStatus !== "verified");
     }, [reports]);
 
     const verifiedReports = useMemo(() => {
@@ -132,7 +136,7 @@ function AdminDashboard({ onBack }) {
 
     const displayedReports = useMemo(() => {
         if (adminFilter === "pending") return pendingReports;
-        if (adminFilter === "high") return reports.filter((r) => r.severity === "High");
+        if (adminFilter === "high") return reports.filter((r) => r.severity === "High" && r.verificationStatus !== "verified" && r.status !== "verified");
         if (adminFilter === "collected") return collectedReports;
         if (adminFilter === "verified") return verifiedReports;
         return reports;
@@ -175,10 +179,45 @@ function AdminDashboard({ onBack }) {
         return processedDrivers.find((d) => d.driverId === selectedDriverId) || null;
     }, [processedDrivers, selectedDriverId]);
 
-    // Verify report
-    const handleVerifyReport = (reportId) => {
-        verifyReport(reportId, "verified");
+    // Verify single report
+    const handleVerifyReport = async (reportId) => {
+        setVerifyingIds((prev) => new Set(prev).add(reportId));
+        // Instant optimistic update
+        verifyReport(reportId, "verified", currentUser?.role || "admin");
         setReports(getAllReports());
+
+        try {
+            await asyncVerifyReport(reportId, "verified", currentUser?.role || "admin");
+            setReports(getAllReports());
+        } catch (err) {
+            console.warn("Verification sync warning:", err);
+        } finally {
+            setVerifyingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(reportId);
+                return next;
+            });
+        }
+    };
+
+    // Bulk verify all unverified reports
+    const handleVerifyAllReports = async () => {
+        const unverified = reports.filter((r) => r.verificationStatus !== "verified" && r.status !== "verified");
+        if (unverified.length === 0) return;
+
+        setIsVerifyingAll(true);
+        // Instant optimistic update for all
+        unverified.forEach((r) => verifyReport(r.id, "verified", currentUser?.role || "admin"));
+        setReports(getAllReports());
+
+        try {
+            await asyncVerifyAllReports(unverified.map((r) => r.id), currentUser?.role || "admin");
+            setReports(getAllReports());
+        } catch (err) {
+            console.warn("Bulk verification sync warning:", err);
+        } finally {
+            setIsVerifyingAll(false);
+        }
     };
 
     // Haversine distance
@@ -638,12 +677,28 @@ function AdminDashboard({ onBack }) {
                 {/* 4. COLLECTION / VERIFICATION REPORTS LIST */}
                 <section className="admin-verification-section" id="admin-verify">
                     <div className="section-title-row">
-                        <h2>
-                            {adminFilter === "high" ? "High Priority Reports" : adminFilter === "collected" ? "Awaiting Verification" : adminFilter === "verified" ? "Municipally Verified Reports" : t("admin.collectionReports", "Collection Reports")}
-                        </h2>
-                        <span className="pending-pill">
-                            {displayedReports.length} {adminFilter === "all" ? "Total" : adminFilter}
-                        </span>
+                        <div>
+                            <h2>
+                                {adminFilter === "high" ? "High Priority Reports" : adminFilter === "collected" ? "Awaiting Verification" : adminFilter === "verified" ? "Municipally Verified Reports" : t("admin.collectionReports", "Collection Reports")}
+                            </h2>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            {reports.some((r) => r.verificationStatus !== "verified" && r.status !== "verified") && (
+                                <button
+                                    type="button"
+                                    className="btn-verify-all-header"
+                                    onClick={handleVerifyAllReports}
+                                    disabled={isVerifyingAll}
+                                    title="Verify All Awaiting Reports"
+                                >
+                                    <CheckCheck size={15} className={isVerifyingAll ? "spin-icon" : ""} />
+                                    <span>{isVerifyingAll ? "Verifying All..." : "Verify All Reports"}</span>
+                                </button>
+                            )}
+                            <span className="pending-pill">
+                                {displayedReports.length} {adminFilter === "all" ? "Total" : adminFilter}
+                            </span>
+                        </div>
                     </div>
 
                     {displayedReports.length === 0 ? (
@@ -656,7 +711,7 @@ function AdminDashboard({ onBack }) {
                         <div className="admin-reports-stack">
                             {displayedReports.map((report) => {
                                 const isVerified = report.verificationStatus === "verified" || report.status === "verified";
-                                const isCollected = report.status === "collected";
+                                const isCollected = report.status === "collected" && !isVerified;
 
                                 return (
                                     <article
@@ -839,8 +894,17 @@ function AdminDashboard({ onBack }) {
                                                 <button
                                                     className="btn-verify-dominant"
                                                     onClick={() => handleVerifyReport(report.id)}
+                                                    disabled={verifyingIds.has(report.id) || isVerifyingAll}
                                                 >
-                                                    <FileCheck size={16} /> {t("admin.verifyButton", "Verify Report (+10 pts)")}
+                                                    {verifyingIds.has(report.id) ? (
+                                                        <>
+                                                            <RefreshCw size={15} className="spin-icon" /> Verifying...
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <FileCheck size={16} /> {t("admin.verifyButton", "Verify Report (+10 pts)")}
+                                                        </>
+                                                    )}
                                                 </button>
                                             )}
                                         </div>

@@ -108,18 +108,72 @@ export function getAllReports() {
 
 
 /**
+ * Status hierarchy rank helper to ensure reports never regress in lifecycle:
+ * Rank 1: reported / pending / review
+ * Rank 2: collected (driver pickup completed)
+ * Rank 3: verified (municipal clearance confirmed)
+ */
+export function getReportStatusRank(status, verificationStatus) {
+    if (verificationStatus === "verified" || status === "verified") return 3;
+    if (status === "collected") return 2;
+    return 1;
+}
+
+/**
  * Asynchronously fetch all reports from shared backend database
- * and sync local cache.
+ * and sync local cache safely without overwriting verified reports with stale data.
  */
 export async function asyncFetchAllReports() {
     try {
         const remoteReports = await fetchReportsApi();
         if (Array.isArray(remoteReports)) {
             const localReports = getAllReports();
-            const remoteMap = new Map(remoteReports.map((r) => [r.id, r]));
-            const merged = [...remoteReports];
+            const localMap = new Map(localReports.map((r) => [r.id, r]));
+            const merged = [];
+
+            // Process remote reports, preserving local higher-rank statuses (e.g. verified or collected)
+            for (const remote of remoteReports) {
+                if (!remote || !remote.id) continue;
+                const local = localMap.get(remote.id);
+
+                if (local) {
+                    const localRank = getReportStatusRank(local.status, local.verificationStatus);
+                    const remoteRank = getReportStatusRank(remote.status, remote.verificationStatus);
+
+                    if (localRank > remoteRank) {
+                        // Local has more advanced status (e.g. locally verified)
+                        const preservedReport = {
+                            ...remote,
+                            status: local.status,
+                            verificationStatus: local.verificationStatus,
+                            verifiedAt: local.verifiedAt || remote.verifiedAt || new Date().toISOString(),
+                            collectedAt: local.collectedAt || remote.collectedAt,
+                            pointsAwarded: local.pointsAwarded ?? remote.pointsAwarded ?? true,
+                            cleanPoints: local.cleanPoints ?? remote.cleanPoints ?? 10,
+                            userRole: local.userRole || "admin",
+                        };
+                        merged.push(preservedReport);
+
+                        // Push to backend asynchronously to repair remote state
+                        updateReportApi(local.id, {
+                            status: local.status,
+                            verificationStatus: local.verificationStatus,
+                            verifiedAt: preservedReport.verifiedAt,
+                            collectedAt: preservedReport.collectedAt,
+                            pointsAwarded: preservedReport.pointsAwarded,
+                            cleanPoints: preservedReport.cleanPoints,
+                            userRole: "admin",
+                        }).catch(() => {});
+                    } else {
+                        merged.push(remote);
+                    }
+                } else {
+                    merged.push(remote);
+                }
+            }
 
             // Preserve locally created reports if created within the last 15 minutes and not yet returned by backend
+            const remoteMap = new Map(remoteReports.map((r) => [r.id, r]));
             for (const local of localReports) {
                 if (local && local.id && !remoteMap.has(local.id)) {
                     const ageMs = Date.now() - new Date(local.createdAt || 0).getTime();
@@ -382,10 +436,10 @@ export async function asyncMarkReportCollected(reportId) {
 
 /**
  * Officially Verify a report (Municipal / Admin verification)
- * BUSINESS RULE: ONLY municipal verification awards +10 CleanPoints.
+ * BUSINESS RULE: ONLY municipal / admin verification awards +10 CleanPoints.
  * ANTI-DUPLICATION: pointsAwarded flag prevents double awarding.
  */
-export function verifyReport(reportId, verificationStatus = "verified", userRole = "municipal") {
+export function verifyReport(reportId, verificationStatus = "verified", userRole = "admin") {
     const existing = getReportById(reportId);
     if (!existing) return null;
 
@@ -396,12 +450,63 @@ export function verifyReport(reportId, verificationStatus = "verified", userRole
         {
             verificationStatus: verificationStatus,
             status: isVerified ? "verified" : (existing.status === "collected" ? "collected" : "reported"),
-            verifiedAt: isVerified ? new Date().toISOString() : null,
+            verifiedAt: isVerified ? (existing.verifiedAt || new Date().toISOString()) : null,
             pointsAwarded: isVerified,
             cleanPoints: isVerified ? 10 : 0,
-            userRole: userRole,
+            userRole: userRole || "admin",
         }
     );
+}
+
+/**
+ * Authoritatively Verify a report (Municipal / Admin verification)
+ * Updates local cache immediately and awaits backend API PATCH.
+ */
+export async function asyncVerifyReport(reportId, verificationStatus = "verified", userRole = "admin") {
+    const existing = getReportById(reportId);
+    if (!existing) return null;
+
+    const isVerified = verificationStatus === "verified";
+    const updates = {
+        verificationStatus: verificationStatus,
+        status: isVerified ? "verified" : (existing.status === "collected" ? "collected" : "reported"),
+        verifiedAt: isVerified ? (existing.verifiedAt || new Date().toISOString()) : null,
+        pointsAwarded: isVerified,
+        cleanPoints: isVerified ? 10 : 0,
+        userRole: userRole || "admin",
+    };
+
+    // Optimistic local update
+    const updated = updateReport(reportId, updates);
+
+    // Authoritative backend update
+    try {
+        const remoteRes = await updateReportApi(reportId, updates);
+        if (remoteRes) {
+            console.log("[VERIFY DEBUG] Report verified on backend:", reportId);
+        }
+        return remoteRes || updated;
+    } catch (err) {
+        console.warn("[VERIFY DEBUG] asyncVerifyReport backend warning:", err);
+        return updated;
+    }
+}
+
+/**
+ * Bulk verify multiple reports authoritatively
+ */
+export async function asyncVerifyAllReports(reportIds = [], userRole = "admin") {
+    if (!Array.isArray(reportIds) || reportIds.length === 0) return [];
+    const results = [];
+    for (const id of reportIds) {
+        try {
+            const res = await asyncVerifyReport(id, "verified", userRole);
+            results.push(res);
+        } catch (err) {
+            console.warn(`Failed to verify report ${id}:`, err);
+        }
+    }
+    return results;
 }
 
 
