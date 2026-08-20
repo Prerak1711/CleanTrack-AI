@@ -175,6 +175,21 @@ graph TD
 
 ---
 
+## 🔐 Demo Login Credentials
+
+For demonstration and evaluation purposes, CleanTrack AI provides the following dashboard credentials:
+
+| Role | Password |
+|---|---|
+| 🏛️ Municipal | `municipal123` | municipal@cleantrack.demo |
+| 👨‍💼 Admin | `admin123` | admin@cleantrack.demo |
+
+### Municipal Dashboard
+
+```text
+Role: Municipal
+Password: municipal123
+
 ## 🔄 6. Complete System Flow
 
 1. **Authentication**: Citizen logs in via Firebase (Email/Password or Google Sign-In). Staff/Drivers use designated portals.
@@ -560,7 +575,6 @@ VITE_API_URL=https://cleantrack-ai-backend.onrender.com
 
 ## ⚠️ 22. Limitations
 
-- **Browser Storage**: Prototype state is persisted via HTML5 LocalStorage.
 - **Client Geolocation**: GPS accuracy depends on device hardware and browser location permissions. Current GPS functionality captures coordinates (`latitude`, `longitude`, `accuracy`) but does not automatically resolve municipal wards.
 - **Cloud Backend Dependencies**: Backend AI inference availability relies on the Render production service (`https://cleantrack-ai-backend.onrender.com`).
 - **Network Dependency**: AI detection requires active internet connectivity for model inference.
