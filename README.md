@@ -179,10 +179,16 @@ graph TD
 
 For demonstration and evaluation purposes, CleanTrack AI provides the following dashboard credentials:
 
-| Role | Password |
-|---|---|
-| 🏛️ Municipal | `municipal123` | municipal@cleantrack.demo |
-| 👨‍💼 Admin | `admin123` | admin@cleantrack.demo |
+| Role | Email | Password |
+|---|---|---|
+| 🏛️ Municipal | `municipal@cleantrack.demo` | `municipal123` |
+| 👨‍💼 Admin | `admin@cleantrack.demo` | `admin123` |
+
+### 🏛️ Municipal Dashboard
+
+```text
+Email: municipal@cleantrack.demo
+Password: municipal123
 
 ### Municipal Dashboard
 
