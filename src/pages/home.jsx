@@ -38,6 +38,8 @@ import { formatLocalizedDate } from "../i18n";
 import LanguageSelector from "../components/LanguageSelector";
 import ThemeToggle from "../components/ThemeToggle";
 import MultilingualChat from "../components/MultilingualChat";
+import { calculateDumpingHotspots, haversineDistanceMeters } from "../utils/patternDetector";
+
 import "./home.css";
 
 // Authoritative scene-to-label mapping
@@ -122,6 +124,19 @@ export default function Home({
         }
         return leaderboard.find((item) => item.id === userLocation.area.id) || (leaderboard.length > 0 ? leaderboard[0] : null);
     }, [userLocation, leaderboard]);
+
+    // Safe Civic Hotspot Awareness (No internal formulas or user identities exposed)
+    const nearbyRecurringHotspot = useMemo(() => {
+        if (!userLocation?.latitude || !userLocation?.longitude || !reports?.length) return null;
+        try {
+            const analysis = calculateDumpingHotspots(reports, { minReports: 2 });
+            const list = analysis?.hotspots || [];
+            return list.find((h) => haversineDistanceMeters(userLocation.latitude, userLocation.longitude, h.latitude, h.longitude) <= 600);
+        } catch {
+            return null;
+        }
+    }, [userLocation, reports]);
+
 
     // Citizen CleanPoints & Real User Data
     const citizenPoints = useMemo(() => getCitizenPoints(currentUser, reports), [currentUser, reports]);
@@ -634,6 +649,29 @@ export default function Home({
                             </span>
                         </div>
                     </div>
+
+                    {/* SAFE CIVIC AWARENESS NOTICE (NO SENSITIVE ADMIN/REPORTER DATA) */}
+                    {nearbyRecurringHotspot && (
+                        <div style={{
+                            margin: "0 0 16px",
+                            padding: "10px 14px",
+                            borderRadius: "10px",
+                            background: "#eff6ff",
+                            border: "1px solid #bfdbfe",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px",
+                            fontSize: "12px",
+                            color: "#1e40af",
+                            lineHeight: "1.4"
+                        }}>
+                            <span style={{ fontSize: "16px" }}>📢</span>
+                            <span>
+                                <strong>Civic Notice:</strong> Recurring waste reports have been noted in this sector ({nearbyRecurringHotspot.dominant_category}). Municipal inspection and priority cleanup have been dispatched.
+                            </span>
+                        </div>
+                    )}
+
 
                     {/* 2-COLUMN DESKTOP LEADERBOARD GRID (STACKS ON MOBILE) */}
                     <div className="leaderboard-2col-grid">

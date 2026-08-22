@@ -461,9 +461,26 @@ export async function setDriverOfflineApi(driverId) {
     }
 }
 
+/**
+ * Fetch illegal dumping hotspots detected from historical reports.
+ * Endpoint: GET /illegal-dumping-hotspots
+ */
+export async function fetchIllegalDumpingHotspotsApi(radiusMeters = 100, riskFilter = null) {
+    try {
+        const params = { radius_meters: radiusMeters };
+        if (riskFilter) params.risk_filter = riskFilter;
+        const response = await apiClient.get("/illegal-dumping-hotspots", { params });
+        return response.data;
+    } catch (error) {
+        console.warn("Fetch illegal dumping hotspots API warning:", error?.response?.data || error?.message || error);
+        throw error;
+    }
+}
+
 
 // =========================================================
 // DEFAULT AXIOS CLIENT
 // =========================================================
 
-export default apiClient;
+export default apiClient;
+

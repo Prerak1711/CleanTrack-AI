@@ -1471,3 +1471,249 @@ html, body {
 [data-theme="dark"] .drawer-user-info span {
     color: #A9BBB3;
 }
+
+/* =========================================================================
+   MUNICIPAL HOTSPOTS SECTION STYLES
+   ========================================================================= */
+
+.municipal-hotspots-section {
+    background: var(--ct-card-bg);
+    border-radius: var(--ct-radius-card);
+    padding: clamp(14px, 2vw, 20px);
+    border: 1px solid var(--ct-border);
+    box-shadow: var(--ct-card-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.hotspot-badge-tag-orange {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #ea580c;
+    padding: 3px 10px;
+    border-radius: var(--ct-radius-pill);
+    font-size: 11px;
+    font-weight: 800;
+    margin-bottom: 4px;
+}
+
+.demo-toggle-wrap-small {
+    display: flex;
+    align-items: center;
+}
+
+.demo-toggle-label-small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid #cbd5e1;
+    cursor: pointer;
+}
+
+.empty-hotspot-card-municipal {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 24px 16px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.empty-hotspot-card-municipal h4 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ct-text-main);
+}
+
+.empty-hotspot-card-municipal p {
+    margin: 0;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.municipal-hotspots-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.municipal-hotspot-card {
+    background: var(--ct-card-bg);
+    border: 1.5px solid var(--ct-border);
+    border-left-width: 5px;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.municipal-hotspot-card.high-priority {
+    border-left-color: #dc2626;
+}
+
+.municipal-hotspot-card.medium-priority {
+    border-left-color: #ea580c;
+}
+
+.m-hotspot-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.m-risk-badge {
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+.m-risk-badge.high {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+.m-risk-badge.medium {
+    background: #fff7ed;
+    color: #ea580c;
+    border: 1px solid #fed7aa;
+}
+
+.m-score-tag {
+    font-size: 11px;
+    font-weight: 800;
+    color: #334155;
+    background: #f1f5f9;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+
+.m-medical-alert-line {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+}
+
+.m-hotspot-body-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px;
+    background: #f8fafc;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid #f1f5f9;
+    font-size: 12px;
+}
+
+.m-sub-label {
+    color: #64748b;
+    font-size: 11px;
+    margin-right: 4px;
+}
+
+.m-sub-val {
+    color: #0f172a;
+}
+
+.m-recommended-action-box {
+    font-size: 11.5px;
+    color: #1e3a8a;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+
+.m-hotspot-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.btn-m-view-map,
+.btn-m-assign {
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+}
+
+.btn-m-view-map {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #cbd5e1;
+}
+
+.btn-m-view-map:hover {
+    background: #e2e8f0;
+}
+
+.btn-m-assign {
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.btn-m-assign:hover {
+    background: #15803d;
+}
+
+/* Dark Theme Overrides for Municipal Hotspots */
+.dark .municipal-hotspots-section,
+[data-theme="dark"] .municipal-hotspots-section {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .municipal-hotspot-card,
+[data-theme="dark"] .municipal-hotspot-card {
+    background: #17372D;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .m-hotspot-body-grid,
+[data-theme="dark"] .m-hotspot-body-grid {
+    background: #102A21;
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark .m-sub-val,
+[data-theme="dark"] .m-sub-val {
+    color: #F2F8F5;
+}
+
+.dark .btn-m-view-map,
+[data-theme="dark"] .btn-m-view-map {
+    background: #102A21;
+    color: #A9BBB3;
+    border-color: rgba(255, 255, 255, 0.1);
+}

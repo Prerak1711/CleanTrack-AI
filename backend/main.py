@@ -16,6 +16,7 @@ import string
 import time as _detect_time
 
 from services.ai_pipeline import verify_waste_two_stage, calculate_yolo_severity, CLASS_NAMES
+from services.pattern_detector import detect_dumping_hotspots, DEFAULT_RADIUS_METERS
 
 
 # =========================================================
@@ -1491,4 +1492,55 @@ def set_driver_offline(driver_id: str):
     except Exception as e:
         print(f"[DRIVER DEBUG] SQLite set offline error: {e}")
 
-    return {"status": "success", "driverId": driver_id, "isOnline": False}
+    return {"status": "success", "driverId": driver_id, "isOnline": False}
+
+
+# =========================================================
+# ILLEGAL DUMPING PATTERN DETECTOR ENDPOINTS
+# =========================================================
+
+@app.get("/illegal-dumping-hotspots")
+def get_illegal_dumping_hotspots(
+    radius_meters: float = DEFAULT_RADIUS_METERS,
+    min_reports: int = 2,
+    risk_filter: Optional[str] = None
+):
+    """
+    Analyze historical citizen reports to detect recurring illegal dumping hotspots.
+    Clusters nearby reports within `radius_meters` and calculates explainable dumping risk scores.
+    """
+    try:
+        # Fetch current reports from Supabase (or SQLite fallback)
+        all_reports = get_all_reports()
+        
+        # Run pattern detector clustering algorithm
+        result = detect_dumping_hotspots(
+            reports=all_reports,
+            radius_meters=radius_meters,
+            min_reports=min_reports
+        )
+        
+        # Optional risk filter (HIGH, MEDIUM, LOW, MEDICAL)
+        if risk_filter:
+            rf = risk_filter.upper().strip()
+            if rf == "MEDICAL":
+                result["hotspots"] = [h for h in result["hotspots"] if h.get("has_medical_waste")]
+            elif rf in ["HIGH", "MEDIUM", "LOW"]:
+                result["hotspots"] = [h for h in result["hotspots"] if h.get("risk_level") == rf]
+
+        return result
+    except Exception as e:
+        print(f"[HOTSPOT DEBUG] Error detecting dumping hotspots: {e}")
+        return {
+            "hotspots": [],
+            "summary": {
+                "total_hotspots": 0,
+                "high_risk_count": 0,
+                "medium_risk_count": 0,
+                "low_risk_count": 0,
+                "medical_hotspots_count": 0,
+                "radius_meters": radius_meters,
+                "error": str(e)
+            }
+        }
+

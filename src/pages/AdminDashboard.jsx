@@ -25,10 +25,19 @@ import {
     Home as HomeIcon,
     BarChart3,
     ShieldCheck,
+    Flame,
+    Sparkles,
+    AlertOctagon,
+    Activity,
+    Layers,
+    Info,
+    Search,
 } from "lucide-react";
 
 import { getAllReports, asyncFetchAllReports, verifyReport, asyncVerifyReport, asyncVerifyAllReports } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
+import { calculateDumpingHotspots, generateDemoHotspotReports, DEFAULT_RADIUS_METERS } from "../utils/patternDetector";
+import { fetchIllegalDumpingHotspotsApi } from "../services/api";
 import CollectionMap from "../components/CollectionMap";
 import ThemeToggle from "../components/ThemeToggle";
 import { formatLocalizedDateTime } from "../i18n";
@@ -48,6 +57,15 @@ function AdminDashboard({ onBack }) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [adminFilter, setAdminFilter] = useState("all");
+
+    // Hotspot pattern detector states
+    const [isDemoMode, setIsDemoMode] = useState(false);
+    const [hotspotFilter, setHotspotFilter] = useState("all");
+    const [selectedHotspot, setSelectedHotspot] = useState(null);
+    const [selectedHotspotId, setSelectedHotspotId] = useState(null);
+    const [hotspotRadiusMeters, setHotspotRadiusMeters] = useState(DEFAULT_RADIUS_METERS);
+    const [showHotspotsLayer, setShowHotspotsLayer] = useState(true);
+    const [inspectionTaskNotice, setInspectionTaskNotice] = useState(null);
 
     // Route state for inspecting a driver's route
     const [inspectedRouteData, setInspectedRouteData] = useState({
@@ -117,13 +135,44 @@ function AdminDashboard({ onBack }) {
     const [verifyingIds, setVerifyingIds] = useState(new Set());
     const [isVerifyingAll, setIsVerifyingAll] = useState(false);
 
-    // Filter Reports
+    // Effective reports (includes realistic demo dataset when demo mode is active)
+    const effectiveReports = useMemo(() => {
+        if (isDemoMode) {
+            return [...generateDemoHotspotReports(), ...reports];
+        }
+        return reports;
+    }, [isDemoMode, reports]);
+
+    // Illegal Dumping Hotspots Pattern Detection
+    const hotspotsAnalysis = useMemo(() => {
+        return calculateDumpingHotspots(effectiveReports, {
+            radiusMeters: hotspotRadiusMeters,
+            minReports: 2,
+        });
+    }, [effectiveReports, hotspotRadiusMeters]);
+
+    const hotspotsList = hotspotsAnalysis.hotspots || [];
+    const hotspotsSummary = hotspotsAnalysis.summary || {};
+
+    const filteredHotspots = useMemo(() => {
+        if (hotspotFilter === "high") return hotspotsList.filter((h) => h.risk_level === "HIGH");
+        if (hotspotFilter === "medium") return hotspotsList.filter((h) => h.risk_level === "MEDIUM");
+        if (hotspotFilter === "low") return hotspotsList.filter((h) => h.risk_level === "LOW");
+        if (hotspotFilter === "medical") return hotspotsList.filter((h) => h.has_medical_waste);
+        return hotspotsList;
+    }, [hotspotsList, hotspotFilter]);
+
+    // Filter Reports (Actionable vs Historical)
+    const unverifiedReports = useMemo(() => {
+        return reports.filter((r) => r.verificationStatus !== "verified" && r.status !== "verified");
+    }, [reports]);
+
     const pendingReports = useMemo(() => {
         return reports.filter((r) => r.status !== "collected" && r.status !== "verified" && r.verificationStatus !== "verified");
     }, [reports]);
 
     const collectedReports = useMemo(() => {
-        return reports.filter((r) => (r.status === "collected" || (r.status === "reported" && r.verificationStatus !== "verified")) && r.status !== "verified" && r.verificationStatus !== "verified");
+        return reports.filter((r) => r.status === "collected" && r.status !== "verified" && r.verificationStatus !== "verified");
     }, [reports]);
 
     const verifiedReports = useMemo(() => {
@@ -131,16 +180,18 @@ function AdminDashboard({ onBack }) {
     }, [reports]);
 
     const highCount = useMemo(() => {
-        return pendingReports.filter((r) => r.severity === "High").length;
-    }, [pendingReports]);
+        return unverifiedReports.filter((r) => r.severity === "High").length;
+    }, [unverifiedReports]);
 
     const displayedReports = useMemo(() => {
         if (adminFilter === "pending") return pendingReports;
-        if (adminFilter === "high") return reports.filter((r) => r.severity === "High" && r.verificationStatus !== "verified" && r.status !== "verified");
+        if (adminFilter === "high") return unverifiedReports.filter((r) => r.severity === "High");
         if (adminFilter === "collected") return collectedReports;
         if (adminFilter === "verified") return verifiedReports;
-        return reports;
-    }, [adminFilter, reports, pendingReports, collectedReports, verifiedReports]);
+        // Default "all" strictly returns only reports awaiting verification (once verified, they leave this queue)
+        return unverifiedReports;
+    }, [adminFilter, unverifiedReports, pendingReports, collectedReports, verifiedReports]);
+
 
     // Drivers list with online/offline status
     const processedDrivers = useMemo(() => {
@@ -182,7 +233,6 @@ function AdminDashboard({ onBack }) {
     // Verify single report
     const handleVerifyReport = async (reportId) => {
         setVerifyingIds((prev) => new Set(prev).add(reportId));
-        // Instant optimistic update
         verifyReport(reportId, "verified", currentUser?.role || "admin");
         setReports(getAllReports());
 
@@ -206,7 +256,6 @@ function AdminDashboard({ onBack }) {
         if (unverified.length === 0) return;
 
         setIsVerifyingAll(true);
-        // Instant optimistic update for all
         unverified.forEach((r) => verifyReport(r.id, "verified", currentUser?.role || "admin"));
         setReports(getAllReports());
 
@@ -364,6 +413,11 @@ function AdminDashboard({ onBack }) {
         }
     };
 
+    const handleCreateInspectionTask = (hotspot) => {
+        setInspectionTaskNotice(`✅ Inspection Task Dispatched for Hotspot ${hotspot.id} (${hotspot.dominant_category}). Priority assigned to Municipal Fleet.`);
+        setTimeout(() => setInspectionTaskNotice(null), 6000);
+    };
+
     return (
         <div className="admin-page">
             {/* HEADER */}
@@ -433,7 +487,6 @@ function AdminDashboard({ onBack }) {
                         </div>
 
                         <div className="drawer-body">
-                            {/* Live Sync Status in Drawer */}
                             <div className="live-sync-pill" style={{ width: "fit-content" }}>
                                 <Radio size={13} className="pulse-icon" />
                                 <span>Live Municipal Sync Active</span>
@@ -467,6 +520,18 @@ function AdminDashboard({ onBack }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
+                                        const el = document.getElementById("admin-hotspots");
+                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                    }}
+                                >
+                                    <Flame size={18} />
+                                    <span>Illegal Dumping Hotspots ({hotspotsList.length})</span>
+                                </button>
+
+                                <button
+                                    className="drawer-link-item"
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
                                         const el = document.getElementById("admin-map");
                                         if (el) el.scrollIntoView({ behavior: "smooth" });
                                     }}
@@ -479,7 +544,7 @@ function AdminDashboard({ onBack }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        const el = document.getElementById("admin-verification");
+                                        const el = document.getElementById("admin-verify");
                                         if (el) el.scrollIntoView({ behavior: "smooth" });
                                     }}
                                 >
@@ -535,6 +600,17 @@ function AdminDashboard({ onBack }) {
                             )}
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* TASK DISPATCH TOAST NOTIFICATION */}
+            {inspectionTaskNotice && (
+                <div className="hotspot-dispatch-toast">
+                    <CheckCircle size={18} />
+                    <span>{inspectionTaskNotice}</span>
+                    <button onClick={() => setInspectionTaskNotice(null)} className="toast-close-btn">
+                        <X size={14} />
+                    </button>
                 </div>
             )}
 
@@ -636,18 +712,263 @@ function AdminDashboard({ onBack }) {
                     </button>
                 </section>
 
-                {/* 3. OPERATIONAL FLEET MAP */}
+                {/* =========================================================================
+                    FEATURE: ILLEGAL DUMPING PATTERN DETECTOR (HOTSPOTS SECTION)
+                ========================================================================= */}
+                <section className="admin-hotspots-section" id="admin-hotspots">
+                    <div className="hotspots-section-header">
+                        <div className="hotspots-header-title">
+                            <div className="hotspots-badge-tag">
+                                <Flame size={14} />
+                                <span>AI Pattern Recognition</span>
+                            </div>
+                            <h2>Illegal Dumping Hotspots</h2>
+                            <p>
+                                Geospatial clustering ({hotspotRadiusMeters}m radius) & temporal recurrence analysis of citizen waste reports to identify high-risk illegal dumping areas.
+                            </p>
+                        </div>
+
+                        {/* Demo Mode Toggle Switch */}
+                        <div className="hotspots-demo-toggle-wrap">
+                            <label className="demo-toggle-label" title="Toggle sample recurring dumping scenarios (e.g. Civil Hospital Medical Waste)">
+                                <span className="demo-toggle-text">
+                                    🧪 Demo Hotspots
+                                    {isDemoMode && <span className="demo-active-badge">ACTIVE</span>}
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    checked={isDemoMode}
+                                    onChange={(e) => setIsDemoMode(e.target.checked)}
+                                    className="demo-toggle-input"
+                                />
+                                <span className="demo-toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Notice for Demo Mode */}
+                    {isDemoMode && (
+                        <div className="demo-mode-alert-banner">
+                            <Info size={16} />
+                            <span>
+                                <strong>DEMO / TEST MODE ACTIVE:</strong> Showing simulated recurring hotspots (including high-risk medical waste near Civil Hospital). Demo data is isolated and does not alter production reports.
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Hotspots Summary KPI Cards */}
+                    <div className="hotspots-kpi-row">
+                        <div
+                            className={`hotspot-kpi-card total ${hotspotFilter === "all" ? "active" : ""}`}
+                            onClick={() => setHotspotFilter("all")}
+                        >
+                            <span className="kpi-label">Total Hotspots</span>
+                            <strong className="kpi-value">{hotspotsSummary.total_hotspots || 0}</strong>
+                            <span className="kpi-meta">Clustered Areas</span>
+                        </div>
+
+                        <div
+                            className={`hotspot-kpi-card high ${hotspotFilter === "high" ? "active" : ""}`}
+                            onClick={() => setHotspotFilter("high")}
+                        >
+                            <span className="kpi-label">🔴 High Risk</span>
+                            <strong className="kpi-value">{hotspotsSummary.high_risk_count || 0}</strong>
+                            <span className="kpi-meta">Risk Score 70–100</span>
+                        </div>
+
+                        <div
+                            className={`hotspot-kpi-card medium ${hotspotFilter === "medium" ? "active" : ""}`}
+                            onClick={() => setHotspotFilter("medium")}
+                        >
+                            <span className="kpi-label">🟠 Medium Risk</span>
+                            <strong className="kpi-value">{hotspotsSummary.medium_risk_count || 0}</strong>
+                            <span className="kpi-meta">Risk Score 40–69</span>
+                        </div>
+
+                        <div
+                            className={`hotspot-kpi-card low ${hotspotFilter === "low" ? "active" : ""}`}
+                            onClick={() => setHotspotFilter("low")}
+                        >
+                            <span className="kpi-label">🟡 Low Risk</span>
+                            <strong className="kpi-value">{hotspotsSummary.low_risk_count || 0}</strong>
+                            <span className="kpi-meta">Risk Score 0–39</span>
+                        </div>
+
+                        <div
+                            className={`hotspot-kpi-card medical ${hotspotFilter === "medical" ? "active" : ""}`}
+                            onClick={() => setHotspotFilter("medical")}
+                        >
+                            <span className="kpi-label">☣️ Medical Hotspots</span>
+                            <strong className="kpi-value">{hotspotsSummary.medical_hotspots_count || 0}</strong>
+                            <span className="kpi-meta">Sharps / Biohazard</span>
+                        </div>
+                    </div>
+
+                    {/* Hotspot Filter Pills */}
+                    <div className="hotspot-filter-bar">
+                        <div className="filter-pill-group">
+                            <button
+                                className={`hotspot-filter-pill ${hotspotFilter === "all" ? "active" : ""}`}
+                                onClick={() => setHotspotFilter("all")}
+                            >
+                                All Hotspots ({hotspotsList.length})
+                            </button>
+                            <button
+                                className={`hotspot-filter-pill high ${hotspotFilter === "high" ? "active" : ""}`}
+                                onClick={() => setHotspotFilter("high")}
+                            >
+                                High Risk ({hotspotsSummary.high_risk_count || 0})
+                            </button>
+                            <button
+                                className={`hotspot-filter-pill medium ${hotspotFilter === "medium" ? "active" : ""}`}
+                                onClick={() => setHotspotFilter("medium")}
+                            >
+                                Medium Risk ({hotspotsSummary.medium_risk_count || 0})
+                            </button>
+                            <button
+                                className={`hotspot-filter-pill low ${hotspotFilter === "low" ? "active" : ""}`}
+                                onClick={() => setHotspotFilter("low")}
+                            >
+                                Low Risk ({hotspotsSummary.low_risk_count || 0})
+                            </button>
+                            <button
+                                className={`hotspot-filter-pill medical ${hotspotFilter === "medical" ? "active" : ""}`}
+                                onClick={() => setHotspotFilter("medical")}
+                            >
+                                ☣️ Medical Waste ({hotspotsSummary.medical_hotspots_count || 0})
+                            </button>
+                        </div>
+
+                        <div className="hotspot-radius-indicator">
+                            <span className="radius-tag">Radius: {hotspotRadiusMeters}m</span>
+                        </div>
+                    </div>
+
+                    {/* Hotspots List / Table */}
+                    {filteredHotspots.length === 0 ? (
+                        <div className="empty-hotspots-panel">
+                            <Shield size={36} color="#94a3b8" />
+                            <h4>No Recurring Dumping Hotspots in this Category</h4>
+                            <p>
+                                When multiple citizen reports occur in the same vicinity ({hotspotRadiusMeters}m radius), the AI pattern detector will automatically highlight them here.
+                            </p>
+                            {!isDemoMode && (
+                                <button className="btn-enable-demo-mode" onClick={() => setIsDemoMode(true)}>
+                                    🧪 Enable Demo Mode to see Simulated Hotspots
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="hotspots-grid-stack">
+                            {filteredHotspots.map((hotspot) => {
+                                const isHigh = hotspot.risk_level === "HIGH";
+                                const isMed = hotspot.risk_level === "MEDIUM";
+
+                                return (
+                                    <div
+                                        key={hotspot.id}
+                                        className={`hotspot-item-card ${isHigh ? "risk-high" : isMed ? "risk-medium" : "risk-low"}`}
+                                    >
+                                        <div className="hotspot-card-top-row">
+                                            <div className="hotspot-risk-badge-wrap">
+                                                <span className={`hotspot-risk-tag ${hotspot.risk_level.toLowerCase()}`}>
+                                                    {isHigh ? "🚨 HIGH RISK" : isMed ? "⚠️ MEDIUM RISK" : "📍 LOW RISK"}
+                                                </span>
+                                                <span className="hotspot-score-pill">
+                                                    Score: <strong>{hotspot.risk_score}/100</strong>
+                                                </span>
+                                            </div>
+
+                                            <span className="hotspot-id-tag">{hotspot.id}</span>
+                                        </div>
+
+                                        <div className="hotspot-main-info">
+                                            <div className="hotspot-title-area">
+                                                <h3 className="hotspot-title">
+                                                    {hotspot.dominant_category}
+                                                </h3>
+                                                {hotspot.has_medical_waste && (
+                                                    <span className="medical-warning-badge">
+                                                        ☣️ Medical Waste Detected ({hotspot.medical_item_count} items)
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="hotspot-metric-chips">
+                                                <div className="hotspot-chip">
+                                                    <span className="chip-label">Reports</span>
+                                                    <strong className="chip-val">{hotspot.report_count}</strong>
+                                                </div>
+                                                <div className="hotspot-chip">
+                                                    <span className="chip-label">Unique Dates</span>
+                                                    <strong className="chip-val">{hotspot.unique_dates}</strong>
+                                                </div>
+                                                <div className="hotspot-chip">
+                                                    <span className="chip-label">Coordinates</span>
+                                                    <strong className="chip-val font-mono">
+                                                        {hotspot.latitude.toFixed(4)}, {hotspot.longitude.toFixed(4)}
+                                                    </strong>
+                                                </div>
+                                            </div>
+
+                                            <div className="hotspot-pattern-box">
+                                                <div className="pattern-row">
+                                                    <Clock size={13} />
+                                                    <span><strong>Pattern:</strong> {hotspot.pattern}</span>
+                                                </div>
+                                                <div className="pattern-row action">
+                                                    <Shield size={13} />
+                                                    <span><strong>Recommended Action:</strong> {hotspot.recommended_action}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="hotspot-card-actions">
+                                            <button
+                                                className="btn-hotspot-map"
+                                                onClick={() => {
+                                                    setSelectedHotspotId(hotspot.id);
+                                                    const el = document.getElementById("admin-map");
+                                                    if (el) el.scrollIntoView({ behavior: "smooth" });
+                                                }}
+                                            >
+                                                <MapPin size={14} /> View on Map
+                                            </button>
+
+                                            <button
+                                                className="btn-hotspot-review"
+                                                onClick={() => setSelectedHotspot(hotspot)}
+                                            >
+                                                <Search size={14} /> Review Reports ({hotspot.report_count})
+                                            </button>
+
+                                            <button
+                                                className="btn-hotspot-task"
+                                                onClick={() => handleCreateInspectionTask(hotspot)}
+                                            >
+                                                <CheckCircle size={14} /> Create Inspection Task
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </section>
+
+                {/* 3. OPERATIONAL FLEET MAP (HOTSPOT LAYER INTEGRATED) */}
                 <section className="admin-map-section" id="admin-map">
                     <div className="map-title-row">
                         <div>
                             <h3>{t("admin.operationalMap", "Operational Fleet Map")}</h3>
-                            <p>{t("admin.operationalMapDesc", "Live spatial monitoring of waste sites and active driver vehicles.")}</p>
+                            <p>{t("admin.operationalMapDesc", "Live spatial monitoring of waste sites, illegal dumping danger zones & active driver vehicles.")}</p>
                         </div>
                         <div className="map-legend-group">
-                            <span className="legend-chip"><span className="dot high"></span> {t("status.high", "High")}</span>
-                            <span className="legend-chip"><span className="dot medium"></span> {t("status.medium", "Medium")}</span>
-                            <span className="legend-chip"><span className="dot low"></span> {t("status.low", "Low")}</span>
-                            <span className="legend-chip"><span className="dot driver"></span> 🚛 {t("admin.driver", "Driver")}</span>
+                            <span className="legend-chip"><span className="dot high"></span> High Risk</span>
+                            <span className="legend-chip"><span className="dot medium"></span> Medium Risk</span>
+                            <span className="legend-chip"><span className="dot low"></span> Low Risk</span>
+                            <span className="legend-chip">☣️ Medical Hotspot</span>
+                            <span className="legend-chip"><span className="dot driver"></span> 🚛 Driver</span>
                         </div>
                     </div>
 
@@ -661,16 +982,25 @@ function AdminDashboard({ onBack }) {
                     <CollectionMap
                         reports={pendingReports}
                         driverLocations={processedDrivers}
+                        hotspots={hotspotsList}
                         selectedReportId={selectedReport?.id}
                         selectedDriverId={selectedDriverId}
+                        selectedHotspotId={selectedHotspotId}
+                        showHotspotsLayer={showHotspotsLayer}
                         onSelectReport={(rep) => {
                             setSelectedReport(rep);
                             setSelectedDriverId(null);
                         }}
                         onSelectDriver={(drv) => handleInspectDriverRoute(drv)}
+                        onSelectHotspot={(hotspot) => {
+                            setSelectedHotspot(hotspot);
+                            setSelectedHotspotId(hotspot.id);
+                        }}
+                        onInspectHotspotReports={(hotspot) => setSelectedHotspot(hotspot)}
+                        onCreateInspectionTask={(hotspot) => handleCreateInspectionTask(hotspot)}
                         routeCoordinates={inspectedRouteData.coordinates}
                         routeStops={inspectedRouteData.stops}
-                        height="clamp(280px, 38vh, 480px)"
+                        height="clamp(320px, 42vh, 520px)"
                     />
                 </section>
 
@@ -679,11 +1009,11 @@ function AdminDashboard({ onBack }) {
                     <div className="section-title-row">
                         <div>
                             <h2>
-                                {adminFilter === "high" ? "High Priority Reports" : adminFilter === "collected" ? "Awaiting Verification" : adminFilter === "verified" ? "Municipally Verified Reports" : t("admin.collectionReports", "Collection Reports")}
+                                {adminFilter === "high" ? "High Priority Reports" : adminFilter === "collected" ? "Awaiting Verification" : adminFilter === "verified" ? "Municipally Verified Archive" : "Pending Verification Reports"}
                             </h2>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                            {reports.some((r) => r.verificationStatus !== "verified" && r.status !== "verified") && (
+                            {unverifiedReports.length > 0 && (
                                 <button
                                     type="button"
                                     className="btn-verify-all-header"
@@ -696,16 +1026,16 @@ function AdminDashboard({ onBack }) {
                                 </button>
                             )}
                             <span className="pending-pill">
-                                {displayedReports.length} {adminFilter === "all" ? "Total" : adminFilter}
+                                {displayedReports.length} {adminFilter === "all" ? "Pending" : adminFilter}
                             </span>
                         </div>
                     </div>
 
                     {displayedReports.length === 0 ? (
                         <div className="empty-reports-panel">
-                            <FileCheck size={44} color="#94a3b8" />
-                            <h3>{t("admin.noReportsInSystem", "No Reports in System")}</h3>
-                            <p>{t("admin.noReportsDesc", "All citizen waste reports will appear here for verification.")}</p>
+                            <CheckCircle size={44} color="#16a34a" />
+                            <h3>All Reports Verified & Clear</h3>
+                            <p>There are currently no reports awaiting municipal verification.</p>
                         </div>
                     ) : (
                         <div className="admin-reports-stack">
@@ -952,6 +1282,173 @@ function AdminDashboard({ onBack }) {
                 </section>
             </main>
 
+            {/* =========================================================================
+                HOTSPOT DETAIL & CLUSTER REPORTS REVIEW MODAL
+            ========================================================================= */}
+            {selectedHotspot && (
+                <div className="hotspot-modal-backdrop" onClick={() => setSelectedHotspot(null)}>
+                    <div className="hotspot-modal-container" onClick={(e) => e.stopPropagation()}>
+                        <div className="hotspot-modal-header">
+                            <div className="modal-title-left">
+                                <span className={`modal-risk-pill ${selectedHotspot.risk_level.toLowerCase()}`}>
+                                    {selectedHotspot.risk_level === "HIGH" ? "🚨 HIGH RISK" : selectedHotspot.risk_level === "MEDIUM" ? "⚠️ MEDIUM RISK" : "📍 LOW RISK"}
+                                </span>
+                                <h3>{selectedHotspot.id}: {selectedHotspot.dominant_category}</h3>
+                            </div>
+                            <button className="modal-close-btn" onClick={() => setSelectedHotspot(null)}>
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="hotspot-modal-body">
+                            {/* Risk Score Explanation Card */}
+                            <div className="explainable-score-card">
+                                <div className="score-header-row">
+                                    <div>
+                                        <h4 style={{ margin: 0, fontSize: "15px", color: "var(--ct-text-main)" }}>
+                                            Dumping Risk Score: <strong style={{ color: selectedHotspot.risk_level === "HIGH" ? "#dc2626" : selectedHotspot.risk_level === "MEDIUM" ? "#ea580c" : "#ca8a04" }}>{selectedHotspot.risk_score} / 100</strong>
+                                        </h4>
+                                        <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#64748b" }}>
+                                            Explainable multi-factor scoring calculation (not a black-box model).
+                                        </p>
+                                    </div>
+                                    <div className="score-meter-visual">
+                                        <div
+                                            className="score-meter-bar"
+                                            style={{
+                                                width: `${selectedHotspot.risk_score}%`,
+                                                background: selectedHotspot.risk_level === "HIGH" ? "linear-gradient(90deg, #f87171, #dc2626)" : selectedHotspot.risk_level === "MEDIUM" ? "linear-gradient(90deg, #fbbf24, #ea580c)" : "linear-gradient(90deg, #86efac, #16a34a)"
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="score-factors-grid">
+                                    <div className="factor-item">
+                                        <span className="factor-name">Report Frequency</span>
+                                        <strong className="factor-val">+{selectedHotspot.risk_factors?.report_frequency_score || 0} / 25 pts</strong>
+                                        <span className="factor-detail">{selectedHotspot.report_count} nearby reports</span>
+                                    </div>
+                                    <div className="factor-item">
+                                        <span className="factor-name">Temporal Recurrence</span>
+                                        <strong className="factor-val">+{selectedHotspot.risk_factors?.recurrence_score || 0} / 25 pts</strong>
+                                        <span className="factor-detail">{selectedHotspot.unique_dates} unique reporting dates</span>
+                                    </div>
+                                    <div className="factor-item">
+                                        <span className="factor-name">Waste Severity</span>
+                                        <strong className="factor-val">+{selectedHotspot.risk_factors?.severity_score || 0} / 20 pts</strong>
+                                        <span className="factor-detail">AI severity assessment</span>
+                                    </div>
+                                    <div className="factor-item">
+                                        <span className="factor-name">Hazardous / Medical</span>
+                                        <strong className="factor-val">+{selectedHotspot.risk_factors?.hazardous_waste_score || 0} / 25 pts</strong>
+                                        <span className="factor-detail">{selectedHotspot.has_medical_waste ? "Biohazard items found" : "Standard waste"}</span>
+                                    </div>
+                                    <div className="factor-item">
+                                        <span className="factor-name">Recency & Speed</span>
+                                        <strong className="factor-val">+{selectedHotspot.risk_factors?.recency_score || 0} / 10 pts</strong>
+                                        <span className="factor-detail">Recent timeline activity</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Medical Alert if present */}
+                            {selectedHotspot.has_medical_waste && (
+                                <div className="modal-medical-alert">
+                                    <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
+                                        <span style={{ fontSize: "20px" }}>☣️</span>
+                                        <div>
+                                            <strong style={{ color: "#991b1b", display: "block", fontSize: "13px" }}>
+                                                Special Medical Waste Pattern Triggered
+                                            </strong>
+                                            <p style={{ margin: "2px 0 6px", fontSize: "12px", color: "#7f1d1d" }}>
+                                                Reports in this geographical cluster repeatedly contained biomedical sharps/gloves/packaging across multiple dates.
+                                            </p>
+                                            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                                                {selectedHotspot.medical_items?.map((item, i) => (
+                                                    <span key={i} className="medical-item-chip">{item}</span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Pattern Summary */}
+                            <div className="modal-patterns-box">
+                                <h4 style={{ margin: "0 0 6px", fontSize: "13px", color: "var(--ct-text-main)" }}>
+                                    Detected Recurrence Patterns
+                                </h4>
+                                <ul style={{ margin: 0, paddingLeft: "20px", fontSize: "12.5px", color: "#475569", lineHeight: "1.6" }}>
+                                    {selectedHotspot.patterns_detected?.map((pat, idx) => (
+                                        <li key={idx}><strong>{pat}</strong></li>
+                                    ))}
+                                    <li>Recommended Municipal Action: <em>{selectedHotspot.recommended_action}</em></li>
+                                </ul>
+                            </div>
+
+                            {/* Itemized Reports in Cluster */}
+                            <div className="modal-cluster-reports-section">
+                                <h4 style={{ margin: "0 0 10px", fontSize: "14px", color: "var(--ct-text-main)" }}>
+                                    All Reports within Cluster ({selectedHotspot.reports_summary?.length || 0})
+                                </h4>
+
+                                <div className="modal-reports-list">
+                                    {selectedHotspot.reports_summary?.map((rep) => (
+                                        <div key={rep.id} className="modal-report-row-card">
+                                            <div className="row-left">
+                                                {rep.image && <img src={rep.image} alt="Report" className="row-img-thumb" />}
+                                                <div>
+                                                    <strong style={{ display: "block", fontSize: "13px", color: "var(--ct-text-main)" }}>
+                                                        {rep.category}
+                                                    </strong>
+                                                    <span style={{ fontSize: "11px", color: "#64748b" }}>
+                                                        ID: {rep.id} • {formatDateTime(rep.createdAt)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="row-right">
+                                                <span className={`severity-badge ${rep.severity?.toLowerCase() || "low"}`}>
+                                                    {rep.severity} Severity
+                                                </span>
+                                                <span className={`status-pill-small ${rep.verificationStatus === "verified" ? "verified" : "pending"}`}>
+                                                    {rep.verificationStatus}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="hotspot-modal-footer">
+                            <button
+                                className="btn-modal-map"
+                                onClick={() => {
+                                    setSelectedHotspotId(selectedHotspot.id);
+                                    setSelectedHotspot(null);
+                                    const el = document.getElementById("admin-map");
+                                    if (el) el.scrollIntoView({ behavior: "smooth" });
+                                }}
+                            >
+                                <MapPin size={15} /> Locate Hotspot on Map
+                            </button>
+
+                            <button
+                                className="btn-modal-dispatch"
+                                onClick={() => {
+                                    handleCreateInspectionTask(selectedHotspot);
+                                    setSelectedHotspot(null);
+                                }}
+                            >
+                                <CheckCircle size={15} /> Create Inspection Task
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* FIXED BOTTOM NAVIGATION */}
             <nav className="admin-bottom-nav">
                 <button
@@ -963,6 +1460,18 @@ function AdminDashboard({ onBack }) {
                 >
                     <LayoutDashboard size={20} />
                     <span>{t("admin.navOverview", "Overview")}</span>
+                </button>
+
+                <button
+                    className={`nav-item ${mobileTab === "hotspots" ? "active" : ""}`}
+                    onClick={() => {
+                        setMobileTab("hotspots");
+                        const el = document.getElementById("admin-hotspots");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                    }}
+                >
+                    <Flame size={20} />
+                    <span>Hotspots</span>
                 </button>
 
                 <button

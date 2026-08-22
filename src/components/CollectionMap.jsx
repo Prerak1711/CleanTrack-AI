@@ -53,6 +53,65 @@ const createDriverIcon = (status = "Online", isSelected = false) => {
     });
 };
 
+// Custom Hotspot Icon
+const createHotspotIcon = (riskLevel, riskScore, hasMedical, isSelected) => {
+    let color = "#dc2626"; // High
+    let bg = "#fef2f2";
+    let iconSymbol = hasMedical ? "☣️" : "🚨";
+
+    if (riskLevel === "Medium") {
+        color = "#ea580c";
+        bg = "#fff7ed";
+        iconSymbol = "⚠️";
+    } else if (riskLevel === "Low") {
+        color = "#ca8a04";
+        bg = "#fefce8";
+        iconSymbol = "📍";
+    }
+
+    return L.divIcon({
+        className: "custom-hotspot-marker",
+        html: `
+            <div style="
+                position: relative;
+                width: 42px;
+                height: 42px;
+                background: ${bg};
+                border: 2.5px solid ${color};
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 14px ${color}66;
+                font-size: 20px;
+                cursor: pointer;
+                ${isSelected ? "transform: scale(1.3); z-index: 1100; outline: 3px solid " + color + ";" : ""}
+                transition: all 0.2s ease;
+            ">
+                ${iconSymbol}
+                <span style="
+                    position: absolute;
+                    top: -7px;
+                    right: -7px;
+                    background: ${color};
+                    color: white;
+                    font-size: 9px;
+                    font-weight: 800;
+                    padding: 1px 4px;
+                    border-radius: 8px;
+                    border: 1.5px solid white;
+                    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+                ">
+                    ${riskScore}
+                </span>
+            </div>
+        `,
+        iconSize: [42, 42],
+        iconAnchor: [21, 21],
+        popupAnchor: [0, -21]
+    });
+};
+
 // Custom Report Icon
 const createReportIcon = (severity, stopIndex, isSelected) => {
     let color = "#16a34a"; // Low
@@ -126,7 +185,7 @@ function MapBoundsController({ points, selectedPoint }) {
 
     useEffect(() => {
         if (selectedPoint && typeof selectedPoint.lat === "number" && typeof selectedPoint.lng === "number" && !isNaN(selectedPoint.lat) && !isNaN(selectedPoint.lng)) {
-            map.flyTo([selectedPoint.lat, selectedPoint.lng], 14, { duration: 1 });
+            map.flyTo([selectedPoint.lat, selectedPoint.lng], 15, { duration: 1 });
             return;
         }
 
@@ -150,17 +209,24 @@ function CollectionMap({
     reports = [],
     driverLocation = null,
     driverLocations = [],
+    hotspots = [],
     selectedReportId = null,
     selectedDriverId = null,
     selectedAreaId = null,
+    selectedHotspotId = null,
     zones = [],
     onSelectReport = () => {},
     onSelectDriver = () => {},
     onSelectZone = () => {},
+    onSelectHotspot = () => {},
+    onInspectHotspotReports = () => {},
+    onCreateInspectionTask = () => {},
+    showHotspotsLayer = true,
     routeCoordinates = [],
     routeStops = [],
     height = null,
 }) {
+
     const defaultCenter = [23.0225, 72.5714];
 
     // Combine driver locations
@@ -230,10 +296,22 @@ function CollectionMap({
     reportsWithDispersedPositions.forEach(({ lat, lng }) => {
         pointsForBounds.push([lat, lng]);
     });
+    if (showHotspotsLayer && Array.isArray(hotspots)) {
+        hotspots.forEach((h) => {
+            if (typeof h.latitude === "number" && typeof h.longitude === "number") {
+                pointsForBounds.push([h.latitude, h.longitude]);
+            }
+        });
+    }
 
     // Selected point for zooming
     let selectedPoint = null;
-    if (selectedReportId) {
+    if (selectedHotspotId) {
+        const targetHotspot = hotspots.find((h) => h.id === selectedHotspotId);
+        if (targetHotspot && typeof targetHotspot.latitude === "number" && typeof targetHotspot.longitude === "number") {
+            selectedPoint = { lat: targetHotspot.latitude, lng: targetHotspot.longitude };
+        }
+    } else if (selectedReportId) {
         const targetReport = validReports.find((r) => r.id === selectedReportId);
         if (targetReport) {
             selectedPoint = { lat: targetReport.location.latitude, lng: targetReport.location.longitude };
@@ -249,6 +327,7 @@ function CollectionMap({
             selectedPoint = { lat: targetZone.center.lat, lng: targetZone.center.lng };
         }
     }
+
 
     const center = pointsForBounds.length > 0 ? pointsForBounds[0] : defaultCenter;
 
@@ -338,7 +417,141 @@ function CollectionMap({
                     );
                 })}
 
+                {/* ILLEGAL DUMPING HOTSPOTS DANGER ZONES & MARKERS */}
+                {showHotspotsLayer && Array.isArray(hotspots) && hotspots.map((hotspot) => {
+                    if (typeof hotspot.latitude !== "number" || typeof hotspot.longitude !== "number") return null;
+                    const isSelected = hotspot.id === selectedHotspotId;
+                    const riskColor = hotspot.risk_level === "HIGH" ? "#dc2626" : (hotspot.risk_level === "MEDIUM" ? "#ea580c" : "#ca8a04");
+                    const radius = hotspot.radius_meters || 100;
+
+                    return (
+                        <React.Fragment key={hotspot.id}>
+                            {/* Danger Zone Radius Circle */}
+                            <Circle
+                                center={[hotspot.latitude, hotspot.longitude]}
+                                radius={radius}
+                                pathOptions={{
+                                    color: riskColor,
+                                    fillColor: riskColor,
+                                    fillOpacity: isSelected ? 0.35 : 0.15,
+                                    weight: isSelected ? 3.5 : 2,
+                                    dashArray: hotspot.risk_level === "HIGH" ? "none" : "6, 6"
+                                }}
+                                eventHandlers={{
+                                    click: () => onSelectHotspot(hotspot),
+                                }}
+                            />
+
+                            {/* Hotspot Center Beacon Marker */}
+                            <Marker
+                                position={[hotspot.latitude, hotspot.longitude]}
+                                icon={createHotspotIcon(hotspot.risk_level, hotspot.risk_score, hotspot.has_medical_waste, isSelected)}
+                                eventHandlers={{
+                                    click: () => onSelectHotspot(hotspot),
+                                }}
+                            >
+                                <Popup>
+                                    <div style={{ width: "230px", fontFamily: "sans-serif" }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                                            <span style={{
+                                                fontSize: "11px",
+                                                fontWeight: "800",
+                                                padding: "3px 8px",
+                                                borderRadius: "10px",
+                                                background: hotspot.risk_level === "HIGH" ? "#fef2f2" : (hotspot.risk_level === "MEDIUM" ? "#fff7ed" : "#fefce8"),
+                                                color: riskColor,
+                                                border: `1px solid ${riskColor}55`,
+                                                textTransform: "uppercase"
+                                            }}>
+                                                🚨 {hotspot.risk_level} Risk Hotspot
+                                            </span>
+                                            <span style={{
+                                                fontSize: "12px",
+                                                fontWeight: "900",
+                                                color: riskColor
+                                            }}>
+                                                {hotspot.risk_score}/100
+                                            </span>
+                                        </div>
+
+                                        <h4 style={{ margin: "2px 0 4px", fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
+                                            {hotspot.dominant_category || "Dumping Hotspot"}
+                                        </h4>
+
+                                        {hotspot.has_medical_waste && (
+                                            <div style={{
+                                                background: "#fef2f2",
+                                                border: "1px solid #fecaca",
+                                                color: "#b91c1c",
+                                                padding: "4px 6px",
+                                                borderRadius: "6px",
+                                                fontSize: "11px",
+                                                fontWeight: "700",
+                                                marginBottom: "6px",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "4px"
+                                            }}>
+                                                ☣️ Medical Waste Pattern Detected
+                                            </div>
+                                        )}
+
+                                        <div style={{ background: "#f8fafc", padding: "6px 8px", borderRadius: "8px", fontSize: "11px", marginBottom: "8px", lineHeight: "1.5" }}>
+                                            <div><strong>Reports:</strong> {hotspot.report_count} | <strong>Unique Dates:</strong> {hotspot.unique_dates}</div>
+                                            <div style={{ color: "#475569", marginTop: "2px" }}>
+                                                <strong>Pattern:</strong> {hotspot.pattern || "Recurring waste dumping"}
+                                            </div>
+                                            {hotspot.last_reported && (
+                                                <div style={{ color: "#64748b", fontSize: "10px", marginTop: "2px" }}>
+                                                    🕒 Latest: {new Date(hotspot.last_reported).toLocaleDateString()}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                                            <button
+                                                onClick={() => onInspectHotspotReports(hotspot)}
+                                                style={{
+                                                    width: "100%",
+                                                    padding: "6px",
+                                                    background: riskColor,
+                                                    color: "white",
+                                                    border: "none",
+                                                    borderRadius: "6px",
+                                                    fontSize: "11px",
+                                                    fontWeight: "700",
+                                                    cursor: "pointer"
+                                                }}
+                                            >
+                                                🔍 Review Hotspot Reports ({hotspot.report_count})
+                                            </button>
+
+                                            <button
+                                                onClick={() => onCreateInspectionTask(hotspot)}
+                                                style={{
+                                                    width: "100%",
+                                                    padding: "5px",
+                                                    background: "#ffffff",
+                                                    color: "#0f172a",
+                                                    border: "1px solid #cbd5e1",
+                                                    borderRadius: "6px",
+                                                    fontSize: "11px",
+                                                    fontWeight: "600",
+                                                    cursor: "pointer"
+                                                }}
+                                            >
+                                                📋 Create Inspection Task
+                                            </button>
+                                        </div>
+                                    </div>
+                                </Popup>
+                            </Marker>
+                        </React.Fragment>
+                    );
+                })}
+
                 {/* DRIVER MARKERS */}
+
                 {activeDrivers.map((driver) => {
                     const isSelected = driver.driverId === selectedDriverId;
                     const status = driver.status || "Online";
