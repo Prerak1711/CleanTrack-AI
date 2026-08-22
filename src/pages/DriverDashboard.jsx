@@ -901,19 +901,22 @@ function DriverDashboard({ onBack = () => {} }) {
                                 className={`task-filter-pill ${taskFilter === "pending" ? "active" : ""}`}
                                 onClick={() => setTaskFilter("pending")}
                             >
-                                {t("status.pending", "Pending")} ({pendingReports.length})
+                                <span>{t("driver.filterPending", "Pending")}</span>
+                                <span className="pill-badge">{pendingReports.length}</span>
                             </button>
                             <button
                                 className={`task-filter-pill ${taskFilter === "collected" ? "active" : ""}`}
                                 onClick={() => setTaskFilter("collected")}
                             >
-                                {t("status.collected", "Collected")} ({collectedReports.length})
+                                <span>{t("driver.filterCollected", "Collected")}</span>
+                                <span className="pill-badge">{collectedReports.length}</span>
                             </button>
                             <button
                                 className={`task-filter-pill ${taskFilter === "verified" ? "active" : ""}`}
                                 onClick={() => setTaskFilter("verified")}
                             >
-                                {t("status.verified", "Verified")} ({verifiedReports.length})
+                                <span>{t("driver.filterVerified", "Verified")}</span>
+                                <span className="pill-badge">{verifiedReports.length}</span>
                             </button>
                         </div>
                     </div>
@@ -1034,7 +1037,7 @@ function DriverDashboard({ onBack = () => {} }) {
             {/* FIXED BOTTOM NAVIGATION */}
             <nav className="driver-bottom-nav">
                 <button
-                    className={`nav-item ${mobileTab === "home" ? "active" : ""}`}
+                    className={`bottom-nav-item ${mobileTab === "home" ? "active" : ""}`}
                     onClick={() => {
                         setMobileTab("home");
                         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1045,7 +1048,7 @@ function DriverDashboard({ onBack = () => {} }) {
                 </button>
 
                 <button
-                    className={`nav-item ${mobileTab === "hotspots" ? "active" : ""}`}
+                    className={`bottom-nav-item ${mobileTab === "hotspots" ? "active" : ""}`}
                     onClick={() => {
                         setMobileTab("hotspots");
                         const el = document.getElementById("driver-hotspots");
@@ -1057,7 +1060,7 @@ function DriverDashboard({ onBack = () => {} }) {
                 </button>
 
                 <button
-                    className={`nav-item ${mobileTab === "map" ? "active" : ""}`}
+                    className={`bottom-nav-item ${mobileTab === "map" ? "active" : ""}`}
                     onClick={() => {
                         setMobileTab("map");
                         const el = document.getElementById("driver-map");
@@ -1069,7 +1072,7 @@ function DriverDashboard({ onBack = () => {} }) {
                 </button>
 
                 <button
-                    className={`nav-item ${mobileTab === "tasks" ? "active" : ""}`}
+                    className={`bottom-nav-item ${mobileTab === "tasks" ? "active" : ""}`}
                     onClick={() => {
                         setMobileTab("tasks");
                         const el = document.getElementById("driver-requests");
