@@ -11,8 +11,6 @@ import {
 } from "lucide-react";
 
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../context/AuthContext";
-import { getAllReports } from "../utils/reportStorage";
 import {
     SUPPORTED_LANGUAGES,
     CHAT_LABELS,
@@ -25,7 +23,6 @@ const LANG_STORAGE_KEY = "cleantrack_language";
 
 export function MultilingualChat() {
     const { i18n } = useTranslation();
-    const { currentUser } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
 
     // Selected Language State (Defaults to i18n language or English)
@@ -40,8 +37,8 @@ export function MultilingualChat() {
         }
     }, [i18n.language]);
 
-    // Chat History Key specific to logged-in user
-    const historyKey = `cleantrack_chat_history_${currentUser?.id || "guest"}`;
+    // Independent chat history storage
+    const historyKey = "cleantrack_eco_chat_history";
 
     // Messages State
     const [messages, setMessages] = useState([]);
@@ -130,15 +127,11 @@ export function MultilingualChat() {
         setInputText("");
         setIsTyping(true);
 
-        // Fetch real report data and generate response
+        // Generate environmental assistant response
         setTimeout(() => {
-            const allReports = getAllReports();
             const responseData = generateAssistantResponse({
                 message: queryText,
                 lang,
-                currentUser,
-                reports: allReports,
-                history: messages,
             });
 
             const assistantMsg = {
@@ -150,7 +143,7 @@ export function MultilingualChat() {
 
             setMessages((prev) => [...prev, assistantMsg]);
             setIsTyping(false);
-        }, 400);
+        }, 300);
     };
 
     // Clear Chat History

@@ -1,11 +1,8 @@
 // ==========================================================================
-// CLEANTRACK AI — ENVIRONMENT, RECYCLING & SUSTAINABILITY ASSISTANT
-// Multi-Domain Knowledge Base, Intent Classifier & Real Data Query Engine
+// CLEANTRACK AI — INDEPENDENT ENVIRONMENT & SUSTAINABILITY ASSISTANT
+// Autonomous, Guardrailed Multi-Domain Environmental Intelligence Engine
+// Strictly answers environment, recycling, composting, e-waste & climate queries.
 // ==========================================================================
-
-import { getAllReports, isReportOwner } from "./reportStorage";
-import { generateAreaLeaderboard } from "./areaUtils";
-import { getCitizenPoints, getVerifiedReportCount, getCleanPointsLeaderboard } from "./pointsSystem";
 
 /**
  * 10 Supported Languages with ISO Codes & Native Names
@@ -28,501 +25,374 @@ export const SUPPORTED_LANGUAGES = [
  */
 export const CHAT_LABELS = {
     en: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "Your Environmental Assistant",
+        title: "🌱 EcoTrack AI",
+        subtitle: "Specialized Environmental Assistant",
         online: "Online",
-        placeholder: "Ask about recycling, e-waste, composting, or reports...",
+        placeholder: "Ask any environment or recycling question...",
         send: "Send",
         clear: "Clear Chat",
         minimize: "Minimize",
-        welcome: "Hello! I'm CleanTrack AI, your environmental & recycling assistant. Ask me anything about nature, waste segregation, composting, e-waste, or your reports!",
-        suggestedTitle: "🌱 Environment & Recycling Questions:",
+        welcome: "Hello! I am CleanTrack's specialized Environmental Assistant. Ask me anything about nature, waste segregation, recycling, composting, e-waste, climate change, or sustainable living!",
+        suggestedTitle: "🌱 Popular Environmental Topics:",
         suggested: [
-            "How can I reduce plastic waste?",
-            "What can I recycle?",
-            "How should I segregate waste?",
-            "What is composting?",
-            "How should I dispose of e-waste?",
+            "How should I segregate household waste?",
+            "What can and cannot be recycled?",
+            "How do I start composting at home?",
+            "How do I safely dispose of e-waste & batteries?",
+            "How can we reduce single-use plastic?",
         ],
-        noReports: "You have not submitted any waste reports yet. Click 'Report Waste' above to submit a report!",
-        myReportsTitle: "📋 Here is your current report status:",
-        cleanestAreaTitle: "🏆 Cleanliness Leaderboard Spotlight:",
-        privacyWarning: "🔒 For privacy and security reasons, I can only display your own personal report details and public area cleanliness scores.",
-        fallbackMsg: "I'm your environmental assistant! You can ask me about recycling, waste segregation, composting, plastic pollution, e-waste disposal, or check your report status.",
+        offTopicNotice: "🌿 **I am a specialized Environmental Assistant.**\n\nI am designed strictly to answer questions regarding:\n• ♻️ **Waste Segregation & Recycling**\n• 🍂 **Composting & Organic Waste**\n• 🔋 **E-Waste, Batteries & Hazardous Disposal**\n• 🌊 **Plastic Pollution & Marine Conservation**\n• 🌍 **Climate Change, Renewable Energy & Sustainability**\n• 📸 **CleanTrack Waste Reporting**\n\n*Please ask me an environment or sustainability related question!*",
     },
     hi: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "आपका पर्यावरण सहायक",
+        title: "🌱 EcoTrack AI",
+        subtitle: "विशिष्ट पर्यावरण सहायक",
         online: "ऑनलाइन",
-        placeholder: "रीसाइक्लिंग, ई-कचरा, कंपोस्टिंग या अपनी रिपोर्ट के बारे में पूछें...",
+        placeholder: "पर्यावरण, रीसाइक्लिंग या कचरा प्रबंधन के बारे में पूछें...",
         send: "भेजें",
         clear: "चैट साफ़ करें",
         minimize: "छोटा करें",
-        welcome: "नमस्ते! मैं CleanTrack AI हूँ, आपका पर्यावरण और रीसाइक्लिंग सहायक। आप मुझसे प्रकृति, कचरा पृथक्करण, कंपोस्टिंग, ई-कचरा या अपनी रिपोर्ट के बारे में कुछ भी पूछ सकते हैं!",
-        suggestedTitle: "🌱 पर्यावरण और रीसाइक्लिंग प्रश्न:",
+        welcome: "नमस्ते! मैं आपका समर्पित पर्यावरण सहायक हूँ। आप मुझसे प्रकृति, कचरा पृथक्करण, कंपोस्टिंग, रीसाइक्लिंग, ई-कचरा या पर्यावरण संरक्षण के बारे में कोई भी प्रश्न पूछ सकते हैं!",
+        suggestedTitle: "🌱 प्रमुख पर्यावरण प्रश्न:",
         suggested: [
-            "प्लास्टिक कचरा कैसे कम करें?",
-            "मैं किन चीजों को रीसायकल कर सकता हूँ?",
-            "कचरे का पृथक्करण कैसे करें?",
-            "कंपोस्टिंग क्या है?",
-            "ई-कचरा का निपटान कैसे करें?",
+            "घर का कचरा कैसे अलग करें?",
+            "किन चीजों को रीसायकल किया जा सकता है?",
+            "घर पर कंपोस्टिंग कैसे शुरू करें?",
+            "ई-कचरे का सुरक्षित निपटान कैसे करें?",
+            "सिंगल-यूज प्लास्टिक का उपयोग कैसे कम करें?",
         ],
-        noReports: "आपने अभी तक कोई कचरा रिपोर्ट दर्ज नहीं की है। रिपोर्ट दर्ज करने के लिए ऊपर 'कचरा रिपोर्ट करें' पर क्लिक करें!",
-        myReportsTitle: "📋 आपकी वर्तमान रिपोर्ट की स्थिति:",
-        cleanestAreaTitle: "🏆 स्वच्छता लीडरबोर्ड हाइलाइट:",
-        privacyWarning: "🔒 गोपनीयता और सुरक्षा कारणों से, मैं केवल आपकी स्वयं की रिपोर्ट विवरण और सार्वजनिक स्वच्छता स्कोर प्रदर्शित कर सकता हूँ।",
-        fallbackMsg: "मैं आपका पर्यावरण सहायक हूँ! आप मुझसे रीसाइक्लिंग, कचरा पृथक्करण, कंपोस्टिंग, प्लास्टिक प्रदूषण, ई-कचरा निपटान, या अपनी रिपोर्ट की स्थिति के बारे में पूछ सकते हैं!",
+        offTopicNotice: "🌿 **मैं केवल पर्यावरण संबंधी प्रश्नों का उत्तर देने के लिए समर्पित हूँ।**\n\nकृपया मुझसे केवल निम्नलिखित विषयों पर प्रश्न पूछें:\n• ♻️ **कचरा पृथक्करण और रीसाइक्लिंग**\n• 🍂 **कंपोस्टिंग और जैविक कचरा**\n• 🔋 **ई-कचरा और खतरनाक अपशिष्ट निपटान**\n• 🌊 **प्लास्टिक प्रदूषण और नदी/समुद्र संरक्षण**\n• 🌍 **जलवायु परिवर्तन और सतत जीवनशैली**\n\n*कृपया पर्यावरण या स्वच्छता से संबंधित प्रश्न पूछें!*",
     },
     gu: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "તમારા પર્યાવરણ સહાયક",
+        title: "🌱 EcoTrack AI",
+        subtitle: "પર્યાવરણ સહાયક",
         online: "ઓનલાઇન",
-        placeholder: "રિસાયક્લિંગ, ઈ-વેસ્ટ, કંપોસ્ટિંગ અથવા રિપોર્ટ વિશે પૂછો...",
+        placeholder: "પર્યાવરણ, કચરા વર્ગીકરણ અથવા રિસાયક્લિંગ વિશે પૂછો...",
         send: "મોકલો",
         clear: "ચેટ સાફ કરો",
         minimize: "નાનું કરો",
-        welcome: "નમસ્તે! હું CleanTrack AI છું. પર્યાવરણ, કચરા વર્ગીકરણ, કંપોસ્ટિંગ, ઈ-વેસ્ટ અથવા તમારી રિપોર્ટ વિશે મને કંઈપણ પૂછો!",
-        suggestedTitle: "🌱 પર્યાવરણ અને રિસાયક્લિંગ પ્રશ્નો:",
+        welcome: "નમસ્તે! હું તમારો સમર્પિત પર્યાવરણ સહાયક છું. કચરા વર્ગીકરણ, કંપોસ્ટિંગ, પ્લાસ્ટિક પ્રદૂષણ, ઈ-વેસ્ટ અથવા પર્યાવરણ સંરક્ષણ વિશે મને પૂછો!",
+        suggestedTitle: "🌱 મુખ્ય પર્યાવરણ પ્રશ્નો:",
         suggested: [
+            "કચરાનું યોગ્ય વર્ગીકરણ કેવી રીતે કરવું?",
+            "કઈ વસ્તુઓ રિસાયકલ થઈ શકે?",
+            "ઘરે ખાતર (કંપોસ્ટ) કેવી રીતે બનાવવું?",
+            "ઈ-વેસ્ટનો સુરક્ષિત નિકાલ કેવી રીતે કરવો?",
             "પ્લાસ્ટિક કચરો કેવી રીતે ઘટાડવો?",
-            "હું શું રિસાયકલ કરી શકું?",
-            "કચરાનું વર્ગીકરણ કેવી રીતે કરવું?",
-            "કંપોસ્ટિંગ શું છે?",
-            "ઈ-વેસ્ટનો નિકાલ કેવી રીતે કરવો?",
         ],
-        noReports: "તમે હજુ સુધી કોઈ કચરા રિપોર્ટ સબમિટ કરી નથી. રિપોર્ટ કરવા ઉપર ક્લિક કરો!",
-        myReportsTitle: "📋 તમારી વર્તમાન રિપોર્ટની સ્થિતિ:",
-        cleanestAreaTitle: "🏆 સ્વચ્છતા લીડરબોર્ડ પરિણામ:",
-        privacyWarning: "🔒 ગોપનીયતાના કારણોસર, હું ફક્ત તમારી પોતાની રિપોર્ટ વિગતો બતાવી શકું છું.",
-        fallbackMsg: "હું તમારો પર્યાવરણ સહાયક છું! મને રિસાયક્લિંગ, કંપોસ્ટિંગ અથવા કચરા નિકાલ વિશે પૂછો!",
+        offTopicNotice: "🌿 **હું માત્ર પર્યાવરણ સંબંધિત પ્રશ્નોના ઉત્તર આપું છું.**\n\nકૃપા કરીને નીચેના વિષયો પર જ પૂછો:\n• ♻️ **કચરા વર્ગીકરણ અને રિસાયક્લિંગ**\n• 🍂 **કંપોસ્ટિંગ અને જૈવિક કચરો**\n• 🔋 **ઈ-વેસ્ટ અને જોખમી કચરાનો નિકાલ**\n• 🌊 **પ્લાસ્ટિક પ્રદૂષણ અને પર્યાવરણ સુરક્ષા**\n• 🌍 **ક્લાઈમેટ ચેન્જ અને ગ્રીન એનર્જી**\n\n*કૃપા કરીને પર્યાવરણ લક્ષી પ્રશ્ન પૂછો!*",
     },
     mr: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "तुमचा पर्यावरण सहाय्यक",
+        title: "🌱 EcoTrack AI",
+        subtitle: "पर्यावरण सहाय्यक",
         online: "ऑनलाइन",
-        placeholder: "रीसायकलिंग, ई-कचरा, कंपोस्टिंग किंवा तक्रारींबद्दल विचारा...",
+        placeholder: "पर्यावरण किंवा कचरा व्यवस्थापनाबद्दल विचारा...",
         send: "पाठवा",
         clear: "चॅट साफ करा",
         minimize: "कमी करा",
-        welcome: "नमस्कार! मी CleanTrack AI आहे. पर्यावरण, कचरा वर्गीकरण, कंपोस्टिंग, ई-कचरा किंवा तक्रारींबद्दल मला काहीही विचारा!",
-        suggestedTitle: "🌱 पर्यावरण आणि रीसायकलिंग प्रश्न:",
+        welcome: "नमस्कार! मी तुमचा पर्यावरण सहाय्यक आहे. कचरा वर्गीकरण, कंपोस्टिंग, रीसायकलिंग आणि पर्यावरणाबद्दल काहीही विचारा!",
+        suggestedTitle: "🌱 पर्यावरण प्रश्न:",
         suggested: [
-            "प्लास्टिक कचरा कसा कमी करावा?",
-            "मी काय रीसायकल करू शकतो?",
-            "कचऱ्याचे वर्गीकरण कसे करावे?",
-            "कंपोस्टिंग म्हणजे काय?",
+            "कचऱ्याचे योग्य वर्गीकरण कसे करावे?",
+            "कोणत्या वस्तू रीसायकल होतात?",
+            "घरी कंपोस्ट खत कसे तयार करावे?",
             "ई-कचऱ्याची विल्हेवाट कशी लावावी?",
+            "प्लास्टिक प्रदूषण कसे कमी करावे?",
         ],
-        noReports: "तुम्ही अद्याप कोणतीही कचरा तक्रार नोंदवलेली नाही. तक्रार नोंदवण्यासाठी वर क्लिक करा!",
-        myReportsTitle: "📋 तुमच्या तक्रारीची सद्यस्थिती:",
-        cleanestAreaTitle: "🏆 स्वच्छता रँकिंग निकाल:",
-        privacyWarning: "🔒 गोपनीयतेच्या कारणास्तव, मी फक्त तुमच्या तक्रारी दर्शवू शकतो.",
-        fallbackMsg: "मी तुमचा पर्यावरण सहाय्यक आहे! रीसायकलिंग किंवा कचरा व्यवस्थापनाबद्दल विचारा!",
+        offTopicNotice: "🌿 **मी केवळ पर्यावरण विषयक प्रश्नांची उत्तरे देतो.**\n\nकृपया कचरा व्यवस्थापन, रीसायकलिंग, कंपोस्टिंग आणि पर्यावरणाशी संबंधित प्रश्न विचारा!",
     },
     bn: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "আপনার পরিবেশ সহকারী",
+        title: "🌱 EcoTrack AI",
+        subtitle: "পরিবেশ সহকারী",
         online: "অনলাইন",
-        placeholder: "রিসাইক্লিং, ই-বর্জ্য, কম্পোস্টিং সম্পর্কে জিজ্ঞাসা করুন...",
+        placeholder: "পরিবেশ বা বর্জ্য ব্যবস্থাপনা সম্পর্কে জিজ্ঞাসা করুন...",
         send: "পাঠান",
-        clear: "চ্যাট সাফ করুন",
+        clear: "মুছুন",
         minimize: "ছোট করুন",
-        welcome: "নমস্কার! আমি CleanTrack AI। পরিবেশ, বর্জ্য পৃথকীকরণ, কম্পোস্টিং, ই-বর্জ্য বা আপনার রিপোর্ট সম্পর্কে আমাকে জিজ্ঞাসা করুন!",
-        suggestedTitle: "🌱 পরিবেশ ও রিসাইক্লিং প্রশ্নাবলী:",
+        welcome: "নমস্কার! আমি আপনার পরিবেশ সহকারী। বর্জ্য পৃথকীকরণ, রিসাইক্লিং, কম্পোস্টিং ও পরিবেশ সুরক্ষা সম্পর্কে জিজ্ঞাসা করুন!",
+        suggestedTitle: "🌱 পরিবেশ প্রশ্নাবলী:",
         suggested: [
-            "প্লাস্টিক বর্জ্য কীভাবে কমাবেন?",
-            "আমি কী কী রিসাইকেল করতে পারি?",
             "বর্জ্য কীভাবে পৃথক করবেন?",
-            "কম্পোস্টিং কী?",
+            "কী কী জিনিস রিসাইকেল করা যায়?",
+            "বাড়িতে কম্পোস্টিং কীভাবে করবেন?",
             "ই-বর্জ্য কীভাবে ফেলবেন?",
+            "প্লাস্টিক দূষণ কীভাবে রোধ করবেন?",
         ],
-        noReports: "আপনি এখনও কোনো বর্জ্য রিপোর্ট জমা দেননি!",
-        myReportsTitle: "📋 আপনার রিপোর্টের বর্তমান অবস্থা:",
-        cleanestAreaTitle: "🏆 পরিচ্ছন্নতা লিডারবোর্ডস্থান:",
-        privacyWarning: "🔒 গোপনীয়তার কারণে কেবল নিজস্ব তথ্য প্রদর্শন করা সম্ভব।",
-        fallbackMsg: "আমি আপনার পরিবেশ সহকারী! পরিবেশ ও রিসাইক্লিং সম্পর্কে প্রশ্ন করুন।",
+        offTopicNotice: "🌿 **আমি শুধুমাত্র পরিবেশ ও বর্জ্য ব্যবস্থাপনা সংক্রান্ত প্রশ্নের উত্তর দিতে পারি।**\n\nঅনুগ্রহ করে পরিবেশ, রিসাইক্লিং বা পরিচ্ছন্নতা সম্পর্কিত প্রশ্ন করুন!",
     },
     ta: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "உங்கள் சுற்றுச்சூழல் உதவி",
+        title: "🌱 EcoTrack AI",
+        subtitle: "சுற்றுச்சூழல் உதவி",
         online: "ஆன்லைன்",
-        placeholder: "மறுசுழற்சி, இ-கழிவு, உரம் பற்றி கேளுங்கள்...",
+        placeholder: "சுற்றுச்சூழல் பற்றி கேளுங்கள்...",
         send: "அனுப்பு",
         clear: "அழி",
         minimize: "சுருக்கு",
-        welcome: "வணக்கம்! நான் CleanTrack AI. மறுசுழற்சி, உரம் தயாரித்தல், இ-கழிவு அல்லது அறிக்கைகள் பற்றி கேளுங்கள்!",
+        welcome: "வணக்கம்! நான் உங்கள் சுற்றுச்சூழல் உதவியாளர். மறுசுழற்சி, உரம் தயாரித்தல், கழிவு மேலாண்மை பற்றி கேளுங்கள்!",
         suggestedTitle: "🌱 சுற்றுச்சூழல் கேள்விகள்:",
         suggested: [
-            "பிளாஸ்டிக் கழிவை எவ்வாறு குறைப்பது?",
-            "எதை மறுசுழற்சி செய்யலாம்?",
-            "கழிவுகளை எவ்வாறு பிரிப்பது?",
-            "மட்கும் உரம் என்றால் என்ன?",
-            "மின்னணு கழிவுகளை எப்படி அகற்றுவது?",
+            "வீட்டுக் கழிவுகளை எவ்வாறு பிரிப்பது?",
+            "எவற்றை மறுசுழற்சி செய்யலாம்?",
+            "இயற்கை உரம் தயாரிப்பது எப்படி?",
+            "மின் கழிவுகளை எங்கு அப்புறப்படுத்துவது?",
+            "பிளாஸ்டிக் பயன்பாட்டை எவ்வாறு குறைப்பது?",
         ],
-        noReports: "நீங்கள் இன்னும் கழிவு அறிக்கைகளை சமர்ப்பிக்கவில்லை!",
-        myReportsTitle: "📋 உங்கள் அறிக்கையின் தற்போதைய நிலை:",
-        cleanestAreaTitle: "🏆 தூய்மை தரவரிசை முடிவு:",
-        privacyWarning: "🔒 தனியுரிமை காரணமாக உங்கள் சொந்த அறிக்கைகள் மட்டுமே காட்டப்படும்.",
-        fallbackMsg: "சுற்றுச்சூழல் மற்றும் கழிவு மேலாண்மை பற்றி கேளுங்கள்!",
+        offTopicNotice: "🌿 **சுற்றுச்சூழல் மற்றும் கழிவு மேலாண்மை தொடர்பான கேள்விகளுக்கு மட்டுமே நான் பதிலளிக்க முடியும்.**",
     },
     te: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "మీ పర్యావరణ సహాయకుడు",
+        title: "🌱 EcoTrack AI",
+        subtitle: "పర్యావరణ సహాయకుడు",
         online: "ఆన్‌లైన్",
-        placeholder: "రీసైక్లింగ్, ఈ-వేస్ట్, కంపోస్టింగ్ గురించి అడగండి...",
+        placeholder: "పర్యావరణం గురించి అడగండి...",
         send: "పంపండి",
         clear: "చాట్ అళించండి",
         minimize: "కుదించు",
-        welcome: "నమస్కారం! నేను CleanTrack AI. పర్యావరణం, చెత్త వేరుచేయడం, కంపోస్టింగ్ లేదా మీ నివేదికల గురించి అడగండి!",
-        suggestedTitle: "🌱 పర్యావరణం & రీసైక్లింగ్ ప్రశ్నలు:",
+        welcome: "నమస్కారం! నేను మీ పర్యావరణ సహాయకుడిని. రీసైక్లింగ్, కంపోస్టింగ్ మరియు చెత్త వేరుచేయడం గురించి అడగండి!",
+        suggestedTitle: "🌱 పర్యావరణ ప్రశ్నలు:",
         suggested: [
-            "ప్లాస్టిక్ చెత్తను ఎలా తగ్గించాలి?",
-            "నేను దేనిని రీసైకిల్ చేయవచ్చు?",
             "చెత్తను ఎలా వేరు చేయాలి?",
-            "కంపోస్టింగ్ అంటే ఏమిటి?",
-            "ఈ-వేస్ట్ ని ఎలా విసిరేయాలి?",
+            "దేనిని రీసైకిల్ చేయవచ్చు?",
+            "ఇంట్లో కంపోస్ట్ ఎలా తయారు చేయాలి?",
+            "ఈ-వేస్ట్ ని ఎలా పారవేయాలి?",
+            "ప్లాస్టిక్ వాడకాన్ని ఎలా తగ్గించాలి?",
         ],
-        noReports: "మీరు ఇంకా నివేదికను సమర్పించలేదు!",
-        myReportsTitle: "📋 మీ నివేదికల ప్రస్తుత స్థితి:",
-        cleanestAreaTitle: "🏆 పరిశుభ్రత ర్యాంకింగ్ ఫలితాలు:",
-        privacyWarning: "🔒 గోప్యతా కారణాల వల్ల మీ స్వంత నివేదికలు మాత్రమే చూపగలము.",
-        fallbackMsg: "నేను మీ పర్యావరణ సహాయకుడిని! రీసైక్లింగ్ గురించి అడగండి!",
+        offTopicNotice: "🌿 **నేను పర్యావరణం మరియు వ్యర్థాల నిర్వహణ సంబంధిత ప్రశ్నలకు మాత్రమే సమాధానం ఇవ్వగలను.**",
     },
     kn: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "ನಿಮ್ಮ ಪರಿಸರ ಸಹಾಯಕ",
+        title: "🌱 EcoTrack AI",
+        subtitle: "ಪರಿಸರ ಸಹಾಯಕ",
         online: "ಆನ್‌ಲೈನ್",
-        placeholder: "ಮರುಬಳಕೆ, ಇ-ತ್ಯಾಜ್ಯ, ಕಂಪೋಸ್ಟಿಂಗ್ ಬಗ್ಗೆ ಕೇಳಿ...",
+        placeholder: "ಪರಿಸರದ ಬಗ್ಗೆ ಕೇಳಿ...",
         send: "ಕಳುಹಿಸಿ",
-        clear: "ಚಾಟ್ ಅಳಿಸಿ",
+        clear: "ಅಳಿಸಿ",
         minimize: "ಚಿಕ್ಕದು ಮಾಡಿ",
-        welcome: "ನಮಸ್ಕಾರ! ನಾನು CleanTrack AI. ಪರಿಸರ, ಕಸ ವಿಂಗಡಣೆ, ಕಂಪೋಸ್ಟಿಂಗ್, ಇ-ತ್ಯಾಜ್ಯ ಅಥವಾ ನಿಮ್ಮ ವರದಿಗಳ ಬಗ್ಗೆ ಕೇಳಿ!",
-        suggestedTitle: "🌱 ಪರಿಸರ ಮತ್ತು ಮರುಬಳಕೆ ಪ್ರಶ್ನೆಗಳು:",
+        welcome: "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ಪರಿಸರ ಸಹಾಯಕ. ಕಸ ವಿಂಗಡಣೆ, ಮರುಬಳಕೆ, ಕಾಂಪೋಸ್ಟಿಂಗ್ ಬಗ್ಗೆ ಕೇಳಿ!",
+        suggestedTitle: "🌱 ಪರಿಸರ ಪ್ರಶ್ನೆಗಳು:",
         suggested: [
-            "ಪ್ಲಾಸ್ಟಿಕ್ ಕಸವನ್ನು ಹೇಗೆ ಕಡಿಮೆ ಮಾಡುವುದು?",
-            "ನಾನು ಏನನ್ನು ಮರುಬಳಕೆ ಮಾಡಬಹುದು?",
             "ಕಸವನ್ನು ಹೇಗೆ ವಿಂಗಡಿಸುವುದು?",
-            "ಕಂಪೋಸ್ಟಿಂಗ್ ಎಂದರೇನು?",
+            "ಯಾವುದನ್ನು ಮರುಬಳಕೆ ಮಾಡಬಹುದು?",
+            "ಕಾಂಪೋಸ್ಟಿಂಗ್ ಹೇಗೆ ಮಾಡುವುದು?",
             "ಇ-ತ್ಯಾಜ್ಯವನ್ನು ಹೇಗೆ ವಿಲೇವಾರಿ ಮಾಡುವುದು?",
+            "ಪ್ಲಾಸ್ಟಿಕ್ ಬಳಕೆಯನ್ನು ಹೇಗೆ ಕಡಿಮೆ ಮಾಡುವುದು?",
         ],
-        noReports: "ನೀವು ಇನ್ನೂ ವರದಿ ಸಲ್ಲಿಸಿಲ್ಲ!",
-        myReportsTitle: "📋 ನಿಮ್ಮ ಪ್ರಸ್ತುತ ವರದಿ ಸ್ಥಿತಿ:",
-        cleanestAreaTitle: "🏆 ಸ್ವಚ್ಛತೆ ಶ್ರೇಯಾಂಕ ಫಲಿತಾಂಶ:",
-        privacyWarning: "🔒 ಗೌಪ್ಯತೆಯಿಂದ ನಿಮ್ಮ ಸ್ವಂತ ವರದಿಗಳನ್ನು ಮಾತ್ರ ತೋರಿಸಬಹುದು.",
-        fallbackMsg: "ನಾನು ನಿಮ್ಮ ಪರಿಸರ ಸಹಾಯಕ! ಮರುಬಳಕೆಯ ಬಗ್ಗೆ ಕೇಳಿ!",
+        offTopicNotice: "🌿 **ನಾನು ಪರಿಸರ ಮತ್ತು ತ್ಯಾಜ್ಯ ನಿರ್ವಹಣೆಗೆ ಸಂಬಂಧಿಸಿದ ಪ್ರಶ್ನೆಗಳಿಗೆ ಮಾತ್ರ ಉತ್ತರಿಸಬಲ್ಲೆ.**",
     },
     ml: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "നിങ്ങളുടെ പരിസ്ഥിതി സഹായി",
+        title: "🌱 EcoTrack AI",
+        subtitle: "പരിസ്ഥിതി സഹായി",
         online: "ഓൺലൈൻ",
-        placeholder: "റീസൈക്ലിംഗ്, ഇ-മാലിന്യം, കമ്പോസ്റ്റിംഗ് ചോദിക്കൂ...",
+        placeholder: "പരിസ്ഥിതിയെക്കുറിച്ച് ചോദിക്കൂ...",
         send: "അയക്കുക",
-        clear: "ചാറ്റ് മായ്ക്കുക",
+        clear: "മായ്ക്കുക",
         minimize: "ചെറുതാക്കുക",
-        welcome: "നമസ്കാരം! ഞാൻ CleanTrack AI ആണ്. പരിസ്ഥിതി, മാലിന്യ തരംതിരിക്കൽ, കമ്പോസ്റ്റിംഗ് അല്ലെങ്കിൽ നിങ്ങളുടെ റിപ്പോർട്ടുകളെക്കുറിച്ച് ചോദിക്കൂ!",
-        suggestedTitle: "🌱 പരിസ്ഥിതി & റീസൈക്ലിംഗ് ചോദ്യങ്ങൾ:",
+        welcome: "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ പരിസ്ഥിതി സഹായിയാണ്. മാലിന്യ തരംതിരിക്കൽ, റീസൈക്ലിംഗ്, കമ്പോസ്റ്റിംഗ് എന്നിവ ചോദിക്കൂ!",
+        suggestedTitle: "🌱 പരിസ്ഥിതി ചോദ്യങ്ങൾ:",
         suggested: [
-            "പ്ലാസ്റ്റിക് മാലിന്യം എങ്ങനെ കുറയ്ക്കാം?",
+            "മാലിന്യം എങ്ങനെ വേർതിരിക്കാം?",
             "എന്തൊക്കെ റീസൈക്കിൾ ചെയ്യാം?",
-            "മാലിന്യം എങ്ങനെ തരംതിരിക്കാം?",
-            "കമ്പോസ്റ്റിംഗ് എന്നാൽ എന്താണ്?",
+            "കമ്പോസ്റ്റിംഗ് എങ്ങനെ ചെയ്യാം?",
             "ഇ-മാലിന്യം എങ്ങനെ നീക്കം ചെയ്യാം?",
+            "പ്ലാസ്റ്റിക് മാലിന്യം എങ്ങനെ കുറയ്ക്കാം?",
         ],
-        noReports: "നിങ്ങൾ ഇതുവരെ റിപ്പോർട്ട് സമർപ്പിച്ചിട്ടില്ല!",
-        myReportsTitle: "📋 നിങ്ങളുടെ റിപ്പോർട്ടിന്റെ നിലവിലെ സ്റ്റാറ്റസ്:",
-        cleanestAreaTitle: "🏆 ശുചിത്വ റാങ്കിംഗ്:",
-        privacyWarning: "🔒 സ്വകാര്യതാ കാരണങ്ങളാൽ സ്വന്തം വിവരങ്ങൾ മാത്രം കാണിക്കാം.",
-        fallbackMsg: "ഞാൻ നിങ്ങളുടെ പരിസ്ഥിതി സഹായിയാണ്! റീസൈക്ലിംഗിനെക്കുറിച്ച് ചോദിക്കൂ!",
+        offTopicNotice: "🌿 **പരിസ്ഥിതി, മാലിന്യ സംസ്കരണം എന്നിവയുമായി ബന്ധപ്പെട്ട ചോദ്യങ്ങൾക്ക് മാത്രമേ ഞാൻ മറുപടി നൽകൂ.**",
     },
     pa: {
-        title: "🌱 CleanTrack AI",
-        subtitle: "ਤੁਹਾਡਾ ਵਾਤਾਵਰਣ ਸਹਾਇਕ",
+        title: "🌱 EcoTrack AI",
+        subtitle: "ਵਾਤਾਵਰਣ ਸਹਾਇਕ",
         online: "ਔਨਲਾਈਨ",
-        placeholder: "ਰੀਸਾਈਕਲਿੰਗ, ਈ-ਕੂੜਾ, ਕੰਪੋਸਟਿੰਗ ਬਾਰੇ ਪੁੱਛੋ...",
+        placeholder: "ਵਾਤਾਵਰਣ ਬਾਰੇ ਪੁੱਛੋ...",
         send: "ਭੇਜੋ",
-        clear: "ਚੈਟ ਸਾਫ਼ ਕਰੋ",
+        clear: "ਸਾਫ਼ ਕਰੋ",
         minimize: "ਛੋਟਾ ਕਰੋ",
-        welcome: "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ! ਮੈਂ CleanTrack AI ਹਾਂ। ਵਾਤਾਵਰਣ, ਕੂੜਾ ਵੰਡ, ਕੰਪੋਸਟਿੰਗ, ਈ-ਕੂੜੇ ਬਾਰੇ ਪੁੱਛੋ!",
-        suggestedTitle: "🌱 ਵਾਤਾਵਰਣ ਅਤੇ ਰੀਸਾਈਕਲਿੰਗ ਸਵਾਲ:",
+        welcome: "ਸਤਿ ਸ਼੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡਾ ਵਾਤਾਵਰਣ ਸਹਾਇਕ ਹਾਂ। ਕੂੜਾ ਵੰਡ, ਰੀਸਾਈਕਲਿੰਗ ਅਤੇ ਵਾਤਾਵਰਣ ਬਾਰੇ ਪੁੱਛੋ!",
+        suggestedTitle: "🌱 ਵਾਤਾਵਰਣ ਸਵਾਲ:",
         suggested: [
-            "ਪਲਾਸਟਿਕ ਕੂੜਾ ਕਿਵੇਂ ਘਟਾਈਏ?",
-            "ਮੈਂ ਕੀ ਰੀਸਾਈਕਲ ਕਰ ਸਕਦਾ ਹਾਂ?",
-            "ਕੂੜਾ ਵੱਖ ਕਿਵੇਂ ਕਰੀਏ?",
-            "ਕੰਪੋਸਟਿੰਗ ਕੀ ਹੈ?",
-            "ਈ-ਕੂੜੇ ਦਾ ਨਿਪਟਾਰਾ ਕਿਵੇਂ ਕਰੀਏ?",
+            "ਕੂੜੇ ਨੂੰ ਕਿਵੇਂ ਵੱਖ ਕਰੀਏ?",
+            "ਕੀ ਰੀਸਾਈਕਲ ਕੀਤਾ ਜਾ ਸਕਦਾ ਹੈ?",
+            "ਘਰ ਵਿੱਚ ਖਾਦ ਕਿਵੇਂ ਬਣਾਈਏ?",
+            "ਈ-ਕੂੜਾ ਕਿਵੇਂ ਨਿਪਟਾਈਏ?",
+            "ਪਲਾਸਟਿਕ ਦੀ ਵਰਤੋਂ ਕਿਵੇਂ ਘਟਾਈਏ?",
         ],
-        noReports: "ਤੁਸੀਂ ਅਜੇ ਤੱਕ ਕੋਈ ਰਿਪੋਰਟ ਨਹੀਂ ਭੇਜੀ ਹੈ!",
-        myReportsTitle: "📋 ਤੁਹਾਡੀ ਰਿਪੋਰਟ ਦੀ ਮੌਜੂਦਾ ਸਥਿਤੀ:",
-        cleanestAreaTitle: "🏆 ਸਫ਼ਾਈ ਲੀਡਰਬੋਰਡ ਨਤੀਜਾ:",
-        privacyWarning: "🔒 ਗੋਪਨੀਯਤਾ ਕਾਰਨਾਂ ਕਰਕੇ ਸਿਰਫ਼ ਆਪਣੀਆਂ ਰਿਪੋਰਟਾਂ ਹੀ ਦਿਖਾਈਆਂ ਜਾਣਗੀਆਂ।",
-        fallbackMsg: "ਮੈਂ ਤੁਹਾਡਾ ਵਾਤਾਵਰਣ ਸਹਾਇਕ ਹਾਂ! ਰੀਸਾਈਕਲਿੰਗ ਬਾਰੇ ਪੁੱਛੋ!",
+        offTopicNotice: "🌿 **ਮੈਂ ਸਿਰਫ਼ ਵਾਤਾਵਰਣ ਅਤੇ ਕੂੜਾ ਪ੍ਰਬੰਧਨ ਸੰਬੰਧੀ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਦੇਣ ਲਈ ਹਾਂ।**",
     },
 };
 
+// ==========================================================================
+// COMPREHENSIVE ENVIRONMENTAL VOCABULARY & TOPIC DICTIONARY
+// ==========================================================================
+
+const ECO_KEYWORDS = [
+    // Waste Segregation & Bins
+    "segregat", "waste", "garbage", "trash", "rubbish", "litter", "bin", "dustbin", "color code",
+    "green bin", "blue bin", "black bin", "yellow bin", "wet waste", "dry waste", "sanitary waste",
+    "कचरा", "कूड़ा", "पृथक्करण", "डस्टबिन", "गीला कचरा", "सूखा कचरा", "કચરો", "વર્ગીકરણ", "ഡസ്റ്റ്ബിൻ",
+
+    // Recycling
+    "recycl", "reuse", "reduce", "repurpos", "circular economy", "upcycl", "scrap", "cardboard",
+    "paper", "glass", "metal", "aluminium", "can", "tin", "bottle", "tetra pak",
+    "रीसायकल", "पुनर्चक्रण", "પુનઃઉપયોગ", "மறுசுழற்സി",
+
+    // Composting & Organic Waste
+    "compost", "vermicompost", "organic", "food waste", "kitchen waste", "biodegrad", "decompos",
+    "fertilizer", "soil", "leaves", "vegetable peel", "fruit peel", "manure", "khad",
+    "कंपोस्ट", "खाद", "जैविक", "ખાતર", "உரம்",
+
+    // E-Waste & Hazardous Waste
+    "e-waste", "ewaste", "electronic", "battery", "batteries", "lithium", "lead", "phone",
+    "laptop", "charger", "cable", "bulb", "tube light", "mercury", "hazard", "toxic", "chemical",
+    "medical waste", "syringe", "needle", "sharps", "biohazard",
+    "ई-कचरा", "बैटरी", "इलेक्ट्रॉनिक", "ઈ-વેસ્ટ",
+
+    // Plastic Pollution & Single Use
+    "plastic", "polythene", "single-use", "microplastic", "straw", "carry bag", "packaging",
+    "styrofoam", "thermocol", "ocean plastic", "river clean",
+    "प्लास्टिक", "पॉलीथीन", "પ્લાસ્ટિક",
+
+    // Climate, Ecology & Nature
+    "climate", "global warming", "carbon", "greenhouse", "methane", "pollution", "air quality",
+    "aqi", "smog", "water pollution", "groundwater", "tree", "plant", "forest", "afforestation",
+    "deforestation", "renewable", "solar", "wind energy", "ecosystem", "biodiversity", "conservation",
+    "wildlife", "ozone", "rainwater", "sustainab", "eco-friendly", "clean energy", "green living",
+    "पर्यावरण", "प्रदूषण", "जलवायु", "પર્યાવરણ", "પ્રદૂષણ",
+
+    // CleanTrack & Reporting Waste
+    "cleantrack", "report waste", "cleanliness", "swachh", "sanitation", "driver", "municipal", "hotspot",
+    "स्वच्छ", "सफाई", "સ્વચ્છતા",
+];
+
+const GREETING_KEYWORDS = [
+    "hello", "hi", "hey", "namaste", "greetings", "good morning", "good afternoon", "good evening",
+    "who are you", "what can you do", "help", "how are you", "kem cho", "kaise ho", "vanakkam", "sat sri akal",
+    "नमस्ते", "નમસ્તે", "வணக்கம்", "నమస్కారం",
+];
+
 /**
- * Natural Language Query Classifier & Dynamic Response Generator
+ * Checks if a user's prompt is within the environmental / eco domain
  */
-export function generateAssistantResponse({ message, lang = "en", currentUser = null, reports = [], history = [] }) {
+function isEnvironmentalTopic(text) {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+
+    // Check if any eco keyword is contained in the text
+    return ECO_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+/**
+ * Checks if a user's prompt is a basic conversational greeting / intro
+ */
+function isGreeting(text) {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    return GREETING_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+// ==========================================================================
+// DYNAMIC KNOWLEDGE BASE ENGINE (ENVIRONMENT DOMAINS)
+// ==========================================================================
+
+export function generateAssistantResponse({ message, lang = "en" }) {
     const labels = CHAT_LABELS[lang] || CHAT_LABELS.en;
     const text = (message || "").toLowerCase().trim();
 
-    // Check last user query in conversation history for follow-up context
-    const lastAssistantMsg = [...history].reverse().find((m) => m.sender === "assistant")?.text?.toLowerCase() || "";
-
-    // --------------------------------------------------
-    // PRIVACY GUARD: Intercept unauthorized data access
-    // --------------------------------------------------
-    const privacyKeywords = ["other user", "someone else", "password", "admin key", "driver phone", "secret", "private data", "other person"];
-    if (privacyKeywords.some((kw) => text.includes(kw))) {
+    if (!text) {
         return {
-            intent: "PRIVACY_GUARD",
-            reply: labels.privacyWarning,
+            intent: "EMPTY",
+            reply: labels.welcome,
         };
     }
-    // --------------------------------------------------
-    // CLEANPOINTS & REWARDS QUERIES (REAL DATA)
-    // --------------------------------------------------
-    const pointsKeywords = [
-        "points", "cleanpoints", "how many points", "my points", "reward", "rank", "verified reports",
-        "अंक", "पॉइंट्स", "पॉइंट्स कितने हैं", "પોઇન્ટ્સ", "ਪੁਆਇੰਟ"
-    ];
 
-    if (pointsKeywords.some((kw) => text.includes(kw)) || text.includes("earn points") || text.includes("why didn't i get points")) {
-        const citizenPoints = getCitizenPoints(currentUser, reports);
-        const verifiedCount = getVerifiedReportCount(currentUser, reports);
+    // 1. GREETING / CAPABILITY INQUIRY
+    if (isGreeting(text) && text.length < 35 && !isEnvironmentalTopic(text)) {
+        return {
+            intent: "GREETING",
+            reply: `🌱 **Hello! I am CleanTrack's Environmental AI.**\n\nI am specialized in answering any questions about:\n• ♻️ **Waste Segregation & Recycling** (Plastic, Glass, Metal, Paper)\n• 🍂 **Composting & Kitchen Waste** (Vermicompost, Microbes, Soil)\n• 🔋 **E-Waste & Batteries** (Safe disposal & toxic metals)\n• 🌊 **Plastic Pollution** (Single-use alternatives & microplastics)\n• 🌍 **Climate Change & Sustainability** (Carbon footprint, Clean energy)\n• 📸 **Reporting Waste on CleanTrack AI**\n\nHow can I help you protect our planet today?`,
+        };
+    }
 
-        if (text.includes("how can i earn") || text.includes("earn") || text.includes("why didn't i get")) {
+    // 2. STRICT GUARD: If topic is completely outside environment domain -> Polite refusal
+    if (!isEnvironmentalTopic(text)) {
+        return {
+            intent: "OFF_TOPIC_GUARDRAIL",
+            reply: labels.offTopicNotice,
+        };
+    }
+
+    // ======================================================================
+    // 3. ENVIRONMENTAL DOMAIN TOPICS & DETAILED ANSWERS
+    // ======================================================================
+
+    // DOMAIN A: PLASTIC POLLUTION & REDUCTION
+    if (text.includes("plastic") || text.includes("polythene") || text.includes("straw") || text.includes("thermocol") || text.includes("microplastic")) {
+        if (text.includes("reduce") || text.includes("avoid") || text.includes("alternative") || text.includes("single-use")) {
             return {
-                intent: "POINTS_EXPLANATION",
-                reply: `🏆 **CleanPoints Reward Rule**:\nPoints are awarded **ONLY** when your submitted waste report is **officially verified by municipal staff**.\n\n• Submitting a report: 0 pts\n• Driver pickup: 0 pts\n• **Municipal Verification: +10 CleanPoints** 🌟\n\nYou currently have **${citizenPoints} CleanPoints** from **${verifiedCount} verified reports**.`,
+                intent: "PLASTIC_REDUCTION",
+                reply: `🛍️ **How to Eliminate Single-Use Plastics**:\n1. **Carry Reusable Bags**: Keep cloth/jute bags handy for groceries.\n2. **Reusable Water Bottles & Cups**: Avoid PET disposable bottles and single-use coffee cups.\n3. **Stainless Steel/Bamboo Cutlery**: Say no to disposable plastic spoons, forks, and straws.\n4. **Buy in Bulk / Plastic-Free Packaging**: Choose glass jars or cardboard cartons.\n5. **Beeswax Wraps instead of Cling Film**: Excellent natural alternative for storing food.`,
             };
         }
-
         return {
-            intent: "MY_POINTS",
-            reply: `🏆 **Your CleanPoints Balance**:\nYou currently have **${citizenPoints} CleanPoints** earned from **${verifiedCount} municipally verified waste reports**.\n\n*Rule: Each verified waste report awards +10 CleanPoints!*`,
+            intent: "PLASTIC_FACTS",
+            reply: `🌊 **Plastic Waste & Recycling Facts**:\n• **PET (Type 1)** (Water bottles) & **HDPE (Type 2)** (Milk jugs, shampoo bottles) are highly recyclable.\n• **Single-use plastics (Type 3-7)** like chip packets, multilayered packaging, and straws rarely get recycled and break into toxic **microplastics**.\n• It takes up to **450–1000 years** for a single plastic bottle to decompose in nature. Always rinse and place clean plastics into the **Blue Dry Waste Bin**!`,
         };
     }
 
-    // --------------------------------------------------
-    // DOMAIN 1: RECYCLING & MATERIAL GUIDANCE
-    // --------------------------------------------------
-    const recyclingKeywords = [
-        "recycling", "recycle", "recyclable", "materials", "paper", "cardboard", "glass", "can i recycle",
-        "रीसायकल", "पुनर्चक्रण", "रिमार्केटिंग", "રિસાયકલ", "રીસાયક્લિંગ", "ਰਿਸਾਈਕਲਿੰਗ"
-    ];
-
-    if (recyclingKeywords.some((kw) => text.includes(kw)) || text.includes("what is recycling") || text.includes("recycled")) {
-        if (text.includes("mistake") || text.includes("error") || text.includes("wrong")) {
-            return {
-                intent: "RECYCLING_ERRORS",
-                reply: "⚠️ Common Recycling Mistakes:\n• **Wishcycling**: Putting non-recyclable items into recycle bins hoping they get recycled.\n• **Food Contamination**: Unwashed food containers ruin paper and cardboard batches.\n• **Bagging Recyclables**: Never tie recyclables in plastic bags; leave them loose in bins.\n• **Recycling Dirty Glass/Metals**: Always rinse cans and jars before binning!",
-            };
-        }
-
-        return {
-            intent: "RECYCLING",
-            reply: "♻️ **Understanding Recycling**:\nRecycling transforms used materials into new products, saving raw resources, energy, and landfill space.\n\n**Commonly Recyclable Items**:\n• Clean paper & cardboard boxes\n• Metal aluminum cans & tin tins\n• Glass bottles & food jars\n• PET plastic bottles (Rinse first!)\n\n*Tip: Rules vary by facility. Always rinse items to prevent batch contamination!*",
-        };
-    }
-
-    // --------------------------------------------------
-    // DOMAIN 2: WASTE SEGREGATION (WET / DRY / HAZARDOUS / E-WASTE)
-    // --------------------------------------------------
-    const segregationKeywords = [
-        "segregate", "segregation", "separate", "wet waste", "dry waste", "hazardous", "waste category",
-        "कचरा पृथक्करण", "गीला कचरा", "सूखा कचरा", "કચરા વર્ગીકરણ", "કચરો અલગ"
-    ];
-
-    if (segregationKeywords.some((kw) => text.includes(kw)) || text.includes("separate wet and dry")) {
+    // DOMAIN B: WASTE SEGREGATION (WET / DRY / SANITARY / HAZARDOUS)
+    if (text.includes("segregat") || text.includes("separate") || text.includes("color code") || text.includes("green bin") || text.includes("blue bin") || text.includes("bin") || text.includes("category")) {
         return {
             intent: "WASTE_SEGREGATION",
-            reply: "🗑️ **Waste Segregation Guide**:\nProper waste segregation enables effective recycling and composting.\n\n🌱 **Green Bin (Wet Organic Waste)**:\nFood scraps, vegetable peels, fruit waste, tea leaves, flowers.\n\n🟦 **Blue Bin (Dry Recyclables)**:\nPaper, cardboard, clean plastic bottles, metal cans, glass jars.\n\n🔴 **Red/Black Bin (Hazardous & E-Waste)**:\nBatteries, electronics, paint cans, chemicals, expired medicines.\n\n*Follow your local municipal collection guidelines for specific bin colors!*",
+            reply: `🗂️ **Standard 3-Way Waste Segregation Guide**:\n\n🟢 **1. Green Bin (Wet / Organic Waste)**:\n• Vegetable/fruit peels, cooked food leftovers, tea leaves, eggshells, garden leaves.\n• *Destination*: Converted to nutrient-rich compost or biogas.\n\n🔵 **2. Blue Bin (Dry Recyclable Waste)**:\n• Paper, cardboard, clean plastic bottles, glass jars, aluminum cans, metal caps.\n• *Rule*: Clean and dry items before tossing to prevent contamination.\n\n🔴 **3. Red / Black Bin (Domestic Hazardous & Sanitary)**:\n• Expired medicines, sanitary pads, diapers, broken glass, paint cans, insect sprays.\n• *Rule*: Wrap sanitary items in newspaper before disposal.`,
         };
     }
 
-    // --------------------------------------------------
-    // DOMAIN 3: COMPOSTING & ORGANIC WASTE
-    // --------------------------------------------------
-    const compostKeywords = [
-        "compost", "composting", "food scraps", "vegetable peels", "smell bad", "compost bin", "organic waste",
-        "कंपोस्टिंग", "खाद", "कम्पੋਸਟ", "કંપોસ્ટિંગ"
-    ];
-
-    if (compostKeywords.some((kw) => text.includes(kw)) || lastAssistantMsg.includes("compost")) {
-        if (text.includes("smell") || text.includes("odor") || text.includes("bad")) {
-            return {
-                intent: "COMPOST_TROUBLESHOOT",
-                reply: "🌿 **Compost Odor Troubleshooting**:\nIf your compost smells bad, it usually means it has too much moisture or nitrogen (greens).\n\n**Fixes**:\n1. Add dry brown materials (dry leaves, shredded cardboard, sawdust).\n2. Aerate and mix the compost heap to introduce oxygen.\n3. Avoid adding meat, dairy, oil, or cooked oily food!",
-            };
-        }
-
-        if (text.includes("put in") || text.includes("what can I put") || text.includes("allowed")) {
-            return {
-                intent: "COMPOST_ITEMS",
-                reply: "🌱 **What Goes Into Home Compost**:\n✅ Fruit & vegetable peels\n✅ Coffee grounds & tea bags\n✅ Eggshells & crushed leaves\n✅ Shredded plain paper/cardboard\n\n❌ **DO NOT Compost**: Meat, fish bones, dairy products, pet waste, plastics, or diseased plants.",
-            };
-        }
-
+    // DOMAIN C: COMPOSTING & ORGANIC WASTE
+    if (text.includes("compost") || text.includes("vermicompost") || text.includes("kitchen waste") || text.includes("organic") || text.includes("manure") || text.includes("soil")) {
         return {
             intent: "COMPOSTING",
-            reply: "🌿 **What is Composting?**\nComposting turns organic kitchen and garden waste into nutrient-rich soil fertilizer through natural decomposition.\n\n**Quick Setup**:\n1. Layer green waste (fruit peels) with brown materials (dry leaves/paper).\n2. Keep moist like a damp sponge.\n3. Mix every week for airflow.\nIn 6-8 weeks, you get dark, rich soil fertilizer!",
+            reply: `🍂 **Simple Home Composting in 4 Steps**:\n\n1. **The Container**: Use an earthen pot or aerated bin with holes for oxygen flow.\n2. **The Layering Rule (1:2 Ratio)**:\n   • **Greens (Nitrogen)**: Kitchen scraps, fruit peels, vegetable ends, coffee grounds.\n   • **Browns (Carbon)**: Dry leaves, shredded egg cartons, sawdust, dried coconut coir.\n3. **Moisture & Turning**: Keep it damp like a wrung-out sponge. Turn every 4–6 days for aeration.\n4. **Harvest**: In 30–60 days, you get dark, earthy compost for your plants!\n\n🚫 **Do NOT Compost**: Cooked oily gravy, dairy, meat/bones, pet feces, plastic wrappers.`,
         };
     }
 
-    // --------------------------------------------------
-    // DOMAIN 4: PLASTIC POLLUTION & REDUCTION
-    // --------------------------------------------------
-    const plasticKeywords = [
-        "plastic", "single-use", "plastic bottle", "ocean", "microplastics", "plastic bag", "reduce plastic",
-        "प्लास्टिक", "प्लास्टिक प्रदूषण", "પ્લાસ્ટિક"
-    ];
-
-    if (plasticKeywords.some((kw) => text.includes(kw))) {
-        return {
-            intent: "PLASTIC",
-            reply: "🌊 **Plastic Waste & Reduction Habits**:\nSingle-use plastics take hundreds of years to decompose, breaking down into toxic microplastics that harm oceans and wildlife.\n\n**Practical Action Steps**:\n• Carry a reusable water bottle & cloth bag.\n• Avoid single-use plastic cutlery and straws.\n• Choose products with minimal packaging.\n• Segregate and rinse plastic bottles before recycling.\n\n*Note: Not all plastics are recyclable. Look for recycling symbols #1 (PET) and #2 (HDPE) for common recyclables.*",
-        };
-    }
-
-    // --------------------------------------------------
-    // DOMAIN 5: E-WASTE & BATTERIES
-    // --------------------------------------------------
-    const eWasteKeywords = [
-        "e-waste", "ewaste", "old phone", "battery", "batteries", "laptop", "charger", "electronics", "television",
-        "ई-कचरा", "बैटरी", "ਮੋਬਾਈਲ", "ਈ-ਵੇਸਟ"
-    ];
-
-    if (eWasteKeywords.some((kw) => text.includes(kw))) {
+    // DOMAIN D: E-WASTE, BATTERIES & HAZARDOUS ITEMS
+    if (text.includes("e-waste") || text.includes("ewaste") || text.includes("battery") || text.includes("batteries") || text.includes("phone") || text.includes("laptop") || text.includes("charger") || text.includes("bulb") || text.includes("mercury") || text.includes("electronic")) {
         return {
             intent: "E_WASTE",
-            reply: "🔋 **Responsible E-Waste & Battery Disposal**:\nElectronics and batteries contain heavy metals (lead, lithium, mercury) that leach hazardous toxins into soil if landfilled.\n\n⚠️ **SAFETY RULE**: **NEVER throw batteries or electronics into household trash!**\n\n**Correct Disposal**:\n1. Store old phones, chargers, and batteries in a dry box.\n2. Take them to authorized e-waste collection centers or municipal e-waste drives.\n3. Many retail electronics stores offer trade-in e-waste recycling bins!",
+            reply: `🔋 **Safe E-Waste & Battery Disposal**:\n\n• **Never throw in normal trash!** Batteries contain heavy metals (Cadmium, Lead, Lithium) that poison groundwater and can cause landfill fires.\n• **Authorized E-Waste Centers**: Deposit old phones, laptops, and chargers at certified municipal e-waste collection points or electronic retail drop-boxes.\n• **Tape Battery Terminals**: Tape both ends of 9V and Lithium-ion batteries with transparent tape before recycling to prevent short circuits.\n• **CFL & Tube Lights**: Contain toxic mercury vapor. If broken, ventilate the room for 15 minutes and handle carefully with gloves.`,
         };
     }
 
-    // --------------------------------------------------
-    // DOMAIN 6: POLLUTION, CLIMATE & SUSTAINABILITY
-    // --------------------------------------------------
-    const climateKeywords = [
-        "climate", "pollution", "air pollution", "water pollution", "carbon", "renewable", "biodiversity", "nature", "forest", "water",
-        "प्रदूषण", "जलवायु", "पर्यावरण", "પાણી", "ਵਾਤਾਵਰਣ"
-    ];
-
-    if (climateKeywords.some((kw) => text.includes(kw))) {
-        if (text.includes("water") || text.includes("save water")) {
-            return {
-                intent: "WATER_CONSERVATION",
-                reply: "💧 **Water Conservation Tips**:\n• Turn off taps while brushing teeth.\n• Fix leaky faucets promptly (saves up to 20L/day).\n• Reuse RO water wastewater for mopping or plants.\n• Install rainwater harvesting in your community.",
-            };
-        }
-
+    // DOMAIN E: GENERAL RECYCLING (GLASS, PAPER, METALS)
+    if (text.includes("recycl") || text.includes("can i recycle") || text.includes("glass") || text.includes("paper") || text.includes("metal") || text.includes("cardboard")) {
         return {
-            intent: "CLIMATE_SUSTAINABILITY",
-            reply: "🌍 **Climate & Sustainable Living**:\nSmall daily actions collectively lower our global carbon footprint:\n• **Reduce & Reuse**: Buy less, reuse items, repair before replacing.\n• **Energy Efficiency**: Switch to LED bulbs & unplug idle electronics.\n• **Sustainable Mobility**: Walk, cycle, or use public transit.\n• **Waste Management**: Segregate waste to prevent landfill methane emissions.",
+            intent: "RECYCLING_RULES",
+            reply: `♻️ **Golden Rules of Recycling**:\n\n✅ **Recyclable (Blue Bin)**:\n• Clean newspapers, books, corrugated cardboard.\n• Plastic bottles (PET #1, HDPE #2), bottle caps.\n• Aluminium beverage cans, steel food tins, clean foil.\n• Glass bottles and jars (unbroken).\n\n❌ **NOT Recyclable in Regular Bins**:\n• Greasy pizza boxes with food residue (compost the clean parts!).\n• Broken mirrors, ceramics, heat-resistant Pyrex glass.\n• Paper cups (they have an invisible waterproof plastic lining).\n• Laminated foil packaging (e.g. snack wrappers).`,
         };
     }
 
-    // --------------------------------------------------
-    // DOMAIN 7: CLEAN CITIES & COMMUNITY ACTION
-    // --------------------------------------------------
-    const cleanCityKeywords = ["clean city", "keep city clean", "community clean", "residents", "शहर स्वच्छ", "શહેર સ્વચ્છ"];
-    if (cleanCityKeywords.some((kw) => text.includes(kw))) {
+    // DOMAIN F: CLIMATE CHANGE, GLOBAL WARMING & RENEWABLE ENERGY
+    if (text.includes("climate") || text.includes("global warming") || text.includes("carbon") || text.includes("greenhouse") || text.includes("solar") || text.includes("renewable") || text.includes("deforestation") || text.includes("tree")) {
         return {
-            intent: "CLEAN_CITY",
-            reply: "🏙️ **Building a Cleaner City Together**:\n1. **Report Litter Hotspots**: Use CleanTrack AI to report uncollected waste spots.\n2. **Segregate Household Waste**: Keep wet organic waste separate from recyclables.\n3. **Avoid Littering**: Use public bins and encourage neighbors.\n4. **Participate in Civic Rankings**: Track your area's score on the Cleanliness Leaderboard!",
+            intent: "CLIMATE_ACTION",
+            reply: `🌍 **Climate Action & Reducing Carbon Footprint**:\n\n• **Energy Efficiency**: Switch to LED lights, turn off idle appliances, and harness solar rooftop energy.\n• **Sustainable Mobility**: Walk, cycle, carpool, or take public transit to drastically cut tailpipe emissions.\n• **Waste Reduction**: Landfills generate potent methane gas ($CH_4$). Segregating wet waste prevents methane buildup!\n• **Plant Native Trees**: Trees absorb $CO_2$, cool urban heat islands, and protect local biodiversity.\n• **Water Conservation**: Fix leaks, practice rainwater harvesting, and turn off taps while brushing.`,
         };
     }
 
-    // --------------------------------------------------
-    // TYPE 2 QUERY 1: PERSONAL REPORT STATUS (REAL USER DATA)
-    // --------------------------------------------------
-    const statusKeywords = [
-        "my report", "status", "my status", "where is my collection", "collection status", "show my reports",
-        "रिपोर्ट की स्थिति", "मेरी रिपोर्ट", "રિપોર્ટની સ્થિતિ", "મારી રિપોર્ટ", "ਮੇਰੀ ਰਿਪੋਰਟ"
-    ];
-
-    if (statusKeywords.some((kw) => text.includes(kw))) {
-        const userReports = (!currentUser || !Array.isArray(reports))
-            ? []
-            : reports.filter((r) => isReportOwner(r, currentUser));
-
-        if (userReports.length === 0) {
-            return {
-                intent: "MY_REPORTS",
-                reply: labels.noReports,
-            };
-        }
-
-        const reportSummaries = userReports.slice(0, 3).map((r, index) => {
-            const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "Recent";
-            const statusText = r.status === "collected"
-                ? (r.verificationStatus === "verified" ? "✅ Collected & Verified" : "🚚 Collected")
-                : "⏳ Pending Collection";
-            const areaName = r.areaName || r.category || "Waste Spot";
-            return `${index + 1}. #${r.id || "REP-" + (index + 101)} (${areaName}) - ${statusText} [${r.severity || "Medium"} Severity, ${dateStr}]`;
-        }).join("\n");
-
+    // DOMAIN G: AIR & WATER POLLUTION
+    if (text.includes("pollution") || text.includes("air quality") || text.includes("aqi") || text.includes("smog") || text.includes("water pollution") || text.includes("river") || text.includes("ocean")) {
         return {
-            intent: "MY_REPORTS",
-            reply: `${labels.myReportsTitle}\n\n${reportSummaries}`,
+            intent: "POLLUTION_CONTROL",
+            reply: `💨 **Combatting Air & Water Pollution**:\n\n• **Air Quality**: Stop open garbage burning (which releases cancer-causing dioxins & PM2.5). Maintain vehicle emission checks and increase urban green canopy.\n• **Water Protection**: Never pour used cooking oil, paints, or chemicals down household drains. Use eco-friendly biodegradable detergents.\n• **Clean Waterways**: Avoid single-use plastics along rivers and lakes to protect aquatic species from microplastic ingestion.`,
         };
     }
 
-    // --------------------------------------------------
-    // TYPE 2 QUERY 2: CLEANEST AREA & LEADERBOARD (REAL PUBLIC DATA)
-    // --------------------------------------------------
-    const cleanlinessKeywords = [
-        "cleanest area", "cleanest", "leaderboard", "cleanest zone", "area score",
-        "सबसे साफ", "लीडरबोर्ड", "સ્વચ્છ વિસ્તાર", "ਸਭ ਤੋਂ ਸਾਫ਼"
-    ];
-
-    if (cleanlinessKeywords.some((kw) => text.includes(kw))) {
-        try {
-            const { leaderboard } = generateAreaLeaderboard(reports, "month");
-            if (leaderboard && leaderboard.length > 0) {
-                const topZone = leaderboard[0];
-                const top2Zone = leaderboard[1];
-
-                let replyText = `${labels.cleanestAreaTitle}\n\n🥇 **${topZone.name}** (${topZone.subtitle}): **${topZone.stats.score}% Clean**\n`;
-                if (top2Zone) {
-                    replyText += `🥈 **${top2Zone.name}**: **${top2Zone.stats.score}% Clean**\n`;
-                }
-                replyText += `\nCleanliness scores are calculated dynamically from verified municipal waste collections!`;
-
-                return {
-                    intent: "CLEANEST_AREA",
-                    reply: replyText,
-                };
-            }
-        } catch (e) {
-            console.warn("Chat assistant leaderboard query fallback:", e);
-        }
-    }
-
-    // --------------------------------------------------
-    // CLEANTRACK SYSTEM HELP (HOW TO REPORT / AI / GPS / CAMERA)
-    // --------------------------------------------------
-    const reportGuideKeywords = ["how do i report", "how to report", "report waste", "camera", "gps permission", "रिपोर्ट कैसे करें"];
-    if (reportGuideKeywords.some((kw) => text.includes(kw))) {
+    // DOMAIN H: CLEANTRACK SYSTEM & REPORTING WASTE
+    if (text.includes("cleantrack") || text.includes("how to report") || text.includes("report waste") || text.includes("how it works") || text.includes("vision ai") || text.includes("severity")) {
         return {
-            intent: "REPORT_WASTE_HELP",
-            reply: "📸 **How to Report Waste on CleanTrack AI**:\n1. Click '**Report Waste**' at the top of the Citizen Dashboard.\n2. Enable Camera & GPS Location permissions.\n3. Capture a clear photo of the waste.\n4. CleanTrack's Vision AI automatically classifies waste type, object count, and severity.\n5. Click **Submit Waste Report**!",
+            intent: "CLEANTRACK_GUIDE",
+            reply: `📸 **CleanTrack AI Waste Reporting Guide**:\n\n1. Click **'Report Waste'** at the top of the Citizen Portal.\n2. Enable Camera and GPS location.\n3. Take a clear photo of the litter or garbage spot.\n4. CleanTrack's dual-stage Neural Computer Vision (YOLO + Gemini) automatically detects the waste type, object count, and severity.\n5. Click **Submit**! Municipal sanitation drivers receive an optimized turn-by-turn route to collect the waste promptly.`,
         };
     }
 
-    const aiInfoKeywords = ["how cleanTrack works", "vision ai", "ai severity", "detection", "low severity", "high severity"];
-    if (aiInfoKeywords.some((kw) => text.includes(kw))) {
-        return {
-            intent: "AI_INFO",
-            reply: "🤖 **CleanTrack AI Intelligence**:\nCleanTrack uses advanced neural computer vision to analyze waste photos instantly:\n• **Category**: Identifies plastics, organic waste, cardboard, cans, e-waste.\n• **Severity**: Low (1-2 items), Medium (3-5 items), High (overflowing dumping).\nHigh severity spots receive route priority for municipal drivers!",
-        };
-    }
-
-    // --------------------------------------------------
-    // DEFAULT FALLBACK RESPONSE
-    // --------------------------------------------------
+    // DOMAIN I: GENERAL ENVIRONMENT & SUSTAINABILITY INQUIRIES
     return {
-        intent: "GENERAL_HELP",
-        reply: labels.fallbackMsg,
+        intent: "GENERAL_ENVIRONMENT_HELP",
+        reply: `🌿 **CleanTrack Environmental Tip**:\nEvery positive environmental action creates a ripple effect:\n• **Reduce**: The best waste is the waste that was never created.\n• **Segregate**: Separate wet organic scraps from dry recyclables at the source.\n• **Recycle**: Clean bottles and paper before placing them in the dry bin.\n• **Nurture**: Compost kitchen waste into soil food and care for local trees.\n\nAsk me any specific question about **plastics, recycling, composting, e-waste, or climate action**!`,
     };
 }
