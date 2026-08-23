@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -59,11 +59,11 @@ const createHotspotIcon = (riskLevel, riskScore, hasMedical, isSelected) => {
     let bg = "#fef2f2";
     let iconSymbol = hasMedical ? "☣️" : "🚨";
 
-    if (riskLevel === "Medium") {
+    if (riskLevel === "Medium" || riskLevel === "MEDIUM") {
         color = "#ea580c";
         bg = "#fff7ed";
         iconSymbol = "⚠️";
-    } else if (riskLevel === "Low") {
+    } else if (riskLevel === "Low" || riskLevel === "LOW") {
         color = "#ca8a04";
         bg = "#fefce8";
         iconSymbol = "📍";
@@ -179,28 +179,77 @@ const createReportIcon = (severity, stopIndex, isSelected) => {
     });
 };
 
-// Map controller to adjust view when markers or selected point changes
-function MapBoundsController({ points, selectedPoint }) {
+// Stable Map controller to adjust view when selection or points change WITHOUT animation shaking
+function MapBoundsController({ points, selectedPoint, resetTrigger }) {
     const map = useMap();
+    const prevTargetKeyRef = useRef(null);
+    const initialFitDoneRef = useRef(false);
 
+    // Zoom & Focus to a newly selected hotspot / report ONLY when target actually changes
     useEffect(() => {
-        if (selectedPoint && typeof selectedPoint.lat === "number" && typeof selectedPoint.lng === "number" && !isNaN(selectedPoint.lat) && !isNaN(selectedPoint.lng)) {
-            map.flyTo([selectedPoint.lat, selectedPoint.lng], 15, { duration: 1 });
+        if (
+            selectedPoint &&
+            typeof selectedPoint.lat === "number" &&
+            typeof selectedPoint.lng === "number" &&
+            !isNaN(selectedPoint.lat) &&
+            !isNaN(selectedPoint.lng)
+        ) {
+            const newKey = `${selectedPoint.lat.toFixed(5)},${selectedPoint.lng.toFixed(5)}`;
+            if (prevTargetKeyRef.current !== newKey) {
+                prevTargetKeyRef.current = newKey;
+                map.stop(); // Stop any pending animation immediately to prevent canvas jitter/shake
+                map.flyTo([selectedPoint.lat, selectedPoint.lng], 16, {
+                    duration: 0.8,
+                    easeLinearity: 0.25,
+                });
+            }
             return;
         }
 
-        if (points && points.length > 0) {
+        // When selection is cleared (selectedPoint is null after being set), fit all points smoothly
+        if (!selectedPoint && prevTargetKeyRef.current !== null) {
+            prevTargetKeyRef.current = null;
+            if (points && points.length > 0) {
+                const validPoints = points.filter(
+                    (p) => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number" && !isNaN(p[0]) && !isNaN(p[1])
+                );
+                if (validPoints.length > 0) {
+                    map.stop();
+                    const bounds = L.latLngBounds(validPoints);
+                    map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+                }
+            }
+        }
+    }, [selectedPoint, map, points]);
+
+    // Initial mount bounds fit (fires only once)
+    useEffect(() => {
+        if (!initialFitDoneRef.current && points && points.length > 0 && !selectedPoint) {
             const validPoints = points.filter(
                 (p) => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number" && !isNaN(p[0]) && !isNaN(p[1])
             );
-            if (validPoints.length === 1) {
-                map.setView(validPoints[0], 14);
-            } else if (validPoints.length > 1) {
+            if (validPoints.length > 0) {
+                initialFitDoneRef.current = true;
                 const bounds = L.latLngBounds(validPoints);
-                map.fitBounds(bounds, { padding: [50, 50] });
+                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
             }
         }
     }, [points, selectedPoint, map]);
+
+    // Explicit manual reset trigger
+    useEffect(() => {
+        if (resetTrigger > 0 && points && points.length > 0) {
+            prevTargetKeyRef.current = null;
+            const validPoints = points.filter(
+                (p) => Array.isArray(p) && p.length === 2 && typeof p[0] === "number" && typeof p[1] === "number" && !isNaN(p[0]) && !isNaN(p[1])
+            );
+            if (validPoints.length > 0) {
+                map.stop();
+                const bounds = L.latLngBounds(validPoints);
+                map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+            }
+        }
+    }, [resetTrigger, points, map]);
 
     return null;
 }
@@ -221,34 +270,41 @@ function CollectionMap({
     onSelectHotspot = () => {},
     onInspectHotspotReports = () => {},
     onCreateInspectionTask = () => {},
+    onClearSelection = null,
     showHotspotsLayer = true,
     routeCoordinates = [],
     routeStops = [],
     height = null,
 }) {
-
     const defaultCenter = [23.0225, 72.5714];
+    const [resetCount, setResetCount] = useState(0);
 
     // Combine driver locations
-    const activeDrivers = [...driverLocations];
-    if (driverLocation && typeof driverLocation.latitude === "number" && typeof driverLocation.longitude === "number") {
-        if (!activeDrivers.some((d) => d.driverId === (driverLocation.driverId || "driver-01"))) {
-            activeDrivers.push({
-                driverId: driverLocation.driverId || "driver-01",
-                latitude: driverLocation.latitude,
-                longitude: driverLocation.longitude,
-                updatedAt: driverLocation.updatedAt || new Date().toISOString(),
-                status: driverLocation.status || "Online"
-            });
+    const activeDrivers = useMemo(() => {
+        const list = [...driverLocations];
+        if (driverLocation && typeof driverLocation.latitude === "number" && typeof driverLocation.longitude === "number") {
+            if (!list.some((d) => d.driverId === (driverLocation.driverId || "driver-01"))) {
+                list.push({
+                    driverId: driverLocation.driverId || "driver-01",
+                    driverName: driverLocation.driverName || "Driver",
+                    latitude: driverLocation.latitude,
+                    longitude: driverLocation.longitude,
+                    updatedAt: driverLocation.updatedAt || new Date().toISOString(),
+                    status: driverLocation.status || "Online"
+                });
+            }
         }
-    }
+        return list;
+    }, [driverLocations, driverLocation]);
 
     // Filter valid reports with coordinates
-    const validReports = reports.filter((r) => {
-        const lat = r?.location?.latitude;
-        const lng = r?.location?.longitude;
-        return typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng);
-    });
+    const validReports = useMemo(() => {
+        return reports.filter((r) => {
+            const lat = r?.location?.latitude;
+            const lng = r?.location?.longitude;
+            return typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng);
+        });
+    }, [reports]);
 
     // Group identical / overlapping coordinates and apply slight radial offset so all pins remain visible & clickable
     const reportsWithDispersedPositions = useMemo(() => {
@@ -274,7 +330,7 @@ function CollectionMap({
 
             // Disperse in a small circle (~15-20m radius) so every pin is distinct
             const angle = (2 * Math.PI * indexInGroup) / group.length;
-            const offsetDist = 0.00018; // approx 18-20 meters
+            const offsetDist = 0.00018;
             const latOffset = offsetDist * Math.cos(angle);
             const lngOffset = (offsetDist / Math.max(0.1, Math.cos((report.location.latitude * Math.PI) / 180))) * Math.sin(angle);
 
@@ -286,50 +342,66 @@ function CollectionMap({
         });
     }, [validReports]);
 
-    // Points for auto bounds
-    const pointsForBounds = [];
-    activeDrivers.forEach((d) => {
-        if (typeof d.latitude === "number" && typeof d.longitude === "number") {
-            pointsForBounds.push([d.latitude, d.longitude]);
-        }
-    });
-    reportsWithDispersedPositions.forEach(({ lat, lng }) => {
-        pointsForBounds.push([lat, lng]);
-    });
-    if (showHotspotsLayer && Array.isArray(hotspots)) {
-        hotspots.forEach((h) => {
-            if (typeof h.latitude === "number" && typeof h.longitude === "number") {
-                pointsForBounds.push([h.latitude, h.longitude]);
+    // Memoized Points for auto bounds
+    const pointsForBounds = useMemo(() => {
+        const pts = [];
+        activeDrivers.forEach((d) => {
+            if (typeof d.latitude === "number" && typeof d.longitude === "number") {
+                pts.push([d.latitude, d.longitude]);
             }
         });
-    }
+        reportsWithDispersedPositions.forEach(({ lat, lng }) => {
+            pts.push([lat, lng]);
+        });
+        if (showHotspotsLayer && Array.isArray(hotspots)) {
+            hotspots.forEach((h) => {
+                if (typeof h.latitude === "number" && typeof h.longitude === "number") {
+                    pts.push([h.latitude, h.longitude]);
+                }
+            });
+        }
+        return pts;
+    }, [activeDrivers, reportsWithDispersedPositions, showHotspotsLayer, hotspots]);
 
     // Selected point for zooming
-    let selectedPoint = null;
-    if (selectedHotspotId) {
-        const targetHotspot = hotspots.find((h) => h.id === selectedHotspotId);
-        if (targetHotspot && typeof targetHotspot.latitude === "number" && typeof targetHotspot.longitude === "number") {
-            selectedPoint = { lat: targetHotspot.latitude, lng: targetHotspot.longitude };
+    const selectedPoint = useMemo(() => {
+        if (selectedHotspotId && Array.isArray(hotspots)) {
+            const targetHotspot = hotspots.find((h) => h.id === selectedHotspotId);
+            if (targetHotspot && typeof targetHotspot.latitude === "number" && typeof targetHotspot.longitude === "number") {
+                return { lat: targetHotspot.latitude, lng: targetHotspot.longitude };
+            }
         }
-    } else if (selectedReportId) {
-        const targetReport = validReports.find((r) => r.id === selectedReportId);
-        if (targetReport) {
-            selectedPoint = { lat: targetReport.location.latitude, lng: targetReport.location.longitude };
+        if (selectedReportId) {
+            const targetReport = validReports.find((r) => r.id === selectedReportId);
+            if (targetReport && typeof targetReport.location?.latitude === "number") {
+                return { lat: targetReport.location.latitude, lng: targetReport.location.longitude };
+            }
         }
-    } else if (selectedDriverId) {
-        const targetDriver = activeDrivers.find((d) => d.driverId === selectedDriverId);
-        if (targetDriver) {
-            selectedPoint = { lat: targetDriver.latitude, lng: targetDriver.longitude };
+        if (selectedDriverId) {
+            const targetDriver = activeDrivers.find((d) => d.driverId === selectedDriverId);
+            if (targetDriver && typeof targetDriver.latitude === "number") {
+                return { lat: targetDriver.latitude, lng: targetDriver.longitude };
+            }
         }
-    } else if (selectedAreaId) {
-        const targetZone = zones.find((z) => z.id === selectedAreaId);
-        if (targetZone && targetZone.center) {
-            selectedPoint = { lat: targetZone.center.lat, lng: targetZone.center.lng };
+        if (selectedAreaId) {
+            const targetZone = zones.find((z) => z.id === selectedAreaId);
+            if (targetZone && targetZone.center) {
+                return { lat: targetZone.center.lat, lng: targetZone.center.lng };
+            }
         }
-    }
-
+        return null;
+    }, [selectedHotspotId, selectedReportId, selectedDriverId, selectedAreaId, hotspots, validReports, activeDrivers, zones]);
 
     const center = pointsForBounds.length > 0 ? pointsForBounds[0] : defaultCenter;
+
+    const hasActiveSelection = Boolean(selectedHotspotId || selectedReportId || selectedDriverId || selectedAreaId);
+
+    const handleResetAllView = useCallback(() => {
+        setResetCount((c) => c + 1);
+        if (onClearSelection) {
+            onClearSelection();
+        }
+    }, [onClearSelection]);
 
     const getStopOrderIndex = (reportId) => {
         if (!routeStops || routeStops.length === 0) return null;
@@ -351,6 +423,51 @@ function CollectionMap({
 
     return (
         <div className="collection-map-wrapper" style={{ width: "100%", height: height || "clamp(300px, 45vh, 520px)", borderRadius: "18px", overflow: "hidden", position: "relative" }}>
+            
+            {/* FLOATING OVERLAY: VIEW ALL SITES & RESET ZOOM BUTTON */}
+            {hasActiveSelection && (
+                <div style={{
+                    position: "absolute",
+                    top: "14px",
+                    right: "14px",
+                    zIndex: 1000,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    background: "rgba(255, 255, 255, 0.96)",
+                    backdropFilter: "blur(8px)",
+                    padding: "6px 12px",
+                    borderRadius: "12px",
+                    boxShadow: "0 4px 18px rgba(0, 0, 0, 0.15)",
+                    border: "1.5px solid #16a34a",
+                    animation: "fadeIn 0.2s ease"
+                }}>
+                    <span style={{ fontSize: "12px", fontWeight: "700", color: "#0f241d" }}>
+                        🎯 Single Item Focused
+                    </span>
+                    <button
+                        type="button"
+                        onClick={handleResetAllView}
+                        style={{
+                            background: "#16a34a",
+                            color: "white",
+                            border: "none",
+                            padding: "5px 10px",
+                            borderRadius: "8px",
+                            fontSize: "11px",
+                            fontWeight: "800",
+                            cursor: "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            boxShadow: "0 2px 6px rgba(22, 163, 74, 0.3)"
+                        }}
+                    >
+                        🗺️ View All Hotspots & Sites
+                    </button>
+                </div>
+            )}
+
             <MapContainer
                 center={center}
                 zoom={13}
@@ -362,7 +479,11 @@ function CollectionMap({
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
 
-                <MapBoundsController points={pointsForBounds} selectedPoint={selectedPoint} />
+                <MapBoundsController
+                    points={pointsForBounds}
+                    selectedPoint={selectedPoint}
+                    resetTrigger={resetCount}
+                />
 
                 {/* ZONE / AREA OVERLAY CIRCLES */}
                 {zones.map((zone) => {
@@ -542,6 +663,23 @@ function CollectionMap({
                                             >
                                                 📋 Create Inspection Task
                                             </button>
+
+                                            <button
+                                                onClick={handleResetAllView}
+                                                style={{
+                                                    width: "100%",
+                                                    padding: "4px",
+                                                    background: "#f1f5f9",
+                                                    color: "#475569",
+                                                    border: "1px solid #e2e8f0",
+                                                    borderRadius: "6px",
+                                                    fontSize: "10.5px",
+                                                    fontWeight: "600",
+                                                    cursor: "pointer"
+                                                }}
+                                            >
+                                                🗺️ View All Hotspots
+                                            </button>
                                         </div>
                                     </div>
                                 </Popup>
@@ -551,7 +689,6 @@ function CollectionMap({
                 })}
 
                 {/* DRIVER MARKERS */}
-
                 {activeDrivers.map((driver) => {
                     const isSelected = driver.driverId === selectedDriverId;
                     const status = driver.status || "Online";

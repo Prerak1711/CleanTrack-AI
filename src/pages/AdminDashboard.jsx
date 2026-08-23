@@ -924,14 +924,20 @@ function AdminDashboard({ onBack }) {
 
                                         <div className="hotspot-card-actions">
                                             <button
-                                                className="btn-hotspot-map"
+                                                className={`btn-hotspot-map ${selectedHotspotId === hotspot.id ? "active-focus" : ""}`}
                                                 onClick={() => {
-                                                    setSelectedHotspotId(hotspot.id);
+                                                    if (selectedHotspotId === hotspot.id) {
+                                                        setSelectedHotspotId(null);
+                                                        setSelectedHotspot(null);
+                                                    } else {
+                                                        setSelectedHotspotId(hotspot.id);
+                                                        setSelectedHotspot(hotspot);
+                                                    }
                                                     const el = document.getElementById("admin-map");
                                                     if (el) el.scrollIntoView({ behavior: "smooth" });
                                                 }}
                                             >
-                                                <MapPin size={14} /> View on Map
+                                                <MapPin size={14} /> {selectedHotspotId === hotspot.id ? "Focused on Map ✓" : "View on Map"}
                                             </button>
 
                                             <button
@@ -971,6 +977,51 @@ function AdminDashboard({ onBack }) {
                         </div>
                     </div>
 
+                    {selectedHotspot && (
+                        <div style={{
+                            background: "linear-gradient(135deg, rgba(240, 253, 244, 0.95), rgba(220, 252, 231, 0.95))",
+                            border: "1.5px solid #86efac",
+                            borderRadius: "12px",
+                            padding: "10px 14px",
+                            margin: "0 0 12px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "10px",
+                            flexWrap: "wrap"
+                        }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#166534" }}>
+                                <span style={{ fontSize: "16px" }}>🎯</span>
+                                <span>
+                                    Focusing on Hotspot: <strong>{selectedHotspot.dominant_category}</strong> ({selectedHotspot.risk_level} Risk • Score {selectedHotspot.risk_score}/100)
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedHotspot(null);
+                                    setSelectedHotspotId(null);
+                                }}
+                                style={{
+                                    background: "#16a34a",
+                                    color: "#ffffff",
+                                    border: "none",
+                                    padding: "6px 12px",
+                                    borderRadius: "8px",
+                                    fontSize: "12px",
+                                    fontWeight: "800",
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    boxShadow: "0 2px 6px rgba(22, 163, 74, 0.25)"
+                                }}
+                            >
+                                🗺️ View All Hotspots & Sites
+                            </button>
+                        </div>
+                    )}
+
                     {processedDrivers.length === 0 && (
                         <div className="map-notice-bar">
                             <Compass size={15} />
@@ -987,16 +1038,31 @@ function AdminDashboard({ onBack }) {
                         selectedHotspotId={selectedHotspotId}
                         showHotspotsLayer={showHotspotsLayer}
                         onSelectReport={(rep) => {
-                            setSelectedReport(rep);
-                            setSelectedDriverId(null);
+                            if (selectedReport?.id === rep.id) {
+                                setSelectedReport(null);
+                            } else {
+                                setSelectedReport(rep);
+                                setSelectedDriverId(null);
+                            }
                         }}
                         onSelectDriver={(drv) => handleInspectDriverRoute(drv)}
                         onSelectHotspot={(hotspot) => {
-                            setSelectedHotspot(hotspot);
-                            setSelectedHotspotId(hotspot.id);
+                            if (selectedHotspotId === hotspot.id) {
+                                setSelectedHotspot(null);
+                                setSelectedHotspotId(null);
+                            } else {
+                                setSelectedHotspot(hotspot);
+                                setSelectedHotspotId(hotspot.id);
+                            }
                         }}
                         onInspectHotspotReports={(hotspot) => setSelectedHotspot(hotspot)}
                         onCreateInspectionTask={(hotspot) => handleCreateInspectionTask(hotspot)}
+                        onClearSelection={() => {
+                            setSelectedHotspot(null);
+                            setSelectedHotspotId(null);
+                            setSelectedReport(null);
+                            setSelectedDriverId(null);
+                        }}
                         routeCoordinates={inspectedRouteData.coordinates}
                         routeStops={inspectedRouteData.stops}
                         height="clamp(320px, 42vh, 520px)"
