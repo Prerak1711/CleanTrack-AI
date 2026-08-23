@@ -24,13 +24,7 @@ import {
     Menu,
     X,
     Home as HomeIcon,
-    Flame,
-    Shield,
-    Sparkles,
-    Eye,
-    CheckCheck,
     Search,
-    AlertOctagon,
 } from "lucide-react";
 
 import {
@@ -46,12 +40,6 @@ import {
     asyncUpdateDriverLocation,
     asyncSetDriverOffline,
 } from "../utils/driverLocationStorage";
-
-import {
-    calculateDumpingHotspots,
-    generateDemoHotspotReports,
-    DEFAULT_RADIUS_METERS,
-} from "../utils/patternDetector";
 
 import CollectionMap from "../components/CollectionMap";
 import ThemeToggle from "../components/ThemeToggle";
@@ -89,12 +77,6 @@ function DriverDashboard({ onBack = () => {} }) {
     const [mobileTab, setMobileTab] = useState("home");
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [taskFilter, setTaskFilter] = useState("pending");
-
-    // Hotspot pattern detector states for municipal operations
-    const [isDemoMode, setIsDemoMode] = useState(false);
-    const [selectedHotspot, setSelectedHotspot] = useState(null);
-    const [selectedHotspotId, setSelectedHotspotId] = useState(null);
-    const [municipalActionNotice, setMunicipalActionNotice] = useState(null);
 
     const [driverLocation, setDriverLocation] = useState(null);
     const [driverStatus, setDriverStatus] = useState("Online");
@@ -240,24 +222,6 @@ function DriverDashboard({ onBack = () => {} }) {
             asyncSetDriverOffline(driverId).catch(() => {});
         };
     }, [driverId, driverName]);
-
-    // Effective reports (includes demo dataset if demo mode is enabled)
-    const effectiveReports = useMemo(() => {
-        if (isDemoMode) {
-            return [...generateDemoHotspotReports(), ...reports];
-        }
-        return reports;
-    }, [isDemoMode, reports]);
-
-    // Hotspot Pattern Analysis for Municipal Dashboard
-    const hotspotsAnalysis = useMemo(() => {
-        return calculateDumpingHotspots(effectiveReports, {
-            radiusMeters: DEFAULT_RADIUS_METERS,
-            minReports: 2,
-        });
-    }, [effectiveReports]);
-
-    const hotspotsList = hotspotsAnalysis.hotspots || [];
 
     // Filter reports
     const pendingReports = useMemo(() => {
@@ -449,11 +413,6 @@ function DriverDashboard({ onBack = () => {} }) {
         }
     };
 
-    const handleAssignHotspotVerification = (hotspot) => {
-        setMunicipalActionNotice(`📋 Hotspot ${hotspot.id} (${hotspot.dominant_category}) assigned for immediate verification & inspection.`);
-        setTimeout(() => setMunicipalActionNotice(null), 6000);
-    };
-
     const formatDateTime = (dateStr) => {
         if (!dateStr) return "N/A";
         const d = new Date(dateStr);
@@ -573,18 +532,6 @@ function DriverDashboard({ onBack = () => {} }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        const el = document.getElementById("driver-hotspots");
-                                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                                    }}
-                                >
-                                    <Flame size={18} />
-                                    <span>Dumping Hotspots ({hotspotsList.length})</span>
-                                </button>
-
-                                <button
-                                    className="drawer-link-item"
-                                    onClick={() => {
-                                        setMobileMenuOpen(false);
                                         const el = document.getElementById("driver-requests");
                                         if (el) el.scrollIntoView({ behavior: "smooth" });
                                     }}
@@ -656,25 +603,14 @@ function DriverDashboard({ onBack = () => {} }) {
                 </div>
             )}
 
-            {/* MUNICIPAL ACTION TOAST */}
-            {municipalActionNotice && (
-                <div className="hotspot-dispatch-toast">
-                    <CheckCircle size={18} />
-                    <span>{municipalActionNotice}</span>
-                    <button onClick={() => setMunicipalActionNotice(null)} className="toast-close-btn">
-                        <X size={14} />
-                    </button>
-                </div>
-            )}
-
             {/* MAIN CONTENT CONTAINER */}
             <main className="driver-main-container">
-                {/* 1. MAP SECTION WITH HOTSPOTS LAYER */}
+                {/* 1. MAP SECTION: LIVE WASTE LOCATIONS & NAVIGATION */}
                 <section className="driver-map-section" id="driver-map">
                     <div className="map-control-bar">
                         <div className="live-location-badge">
                             <span className="pulsing-green-dot"></span>
-                            {t("driver.liveLocation", "Live Location Tracking & Hotspots")}
+                            {t("driver.liveLocation", "Live Waste Locations & GPS")}
                         </div>
                         <button
                             className="view-map-btn"
@@ -698,130 +634,17 @@ function DriverDashboard({ onBack = () => {} }) {
                     <CollectionMap
                         reports={pendingReports}
                         driverLocation={driverLocation}
-                        hotspots={hotspotsList}
+                        hotspots={[]}
+                        showHotspotsLayer={false}
                         selectedReportId={selectedReport?.id}
-                        selectedHotspotId={selectedHotspotId}
                         onSelectReport={(report) => setSelectedReport(report)}
-                        onSelectHotspot={(hotspot) => {
-                            setSelectedHotspot(hotspot);
-                            setSelectedHotspotId(hotspot.id);
-                        }}
-                        onInspectHotspotReports={(hotspot) => setSelectedHotspot(hotspot)}
-                        onCreateInspectionTask={(hotspot) => handleAssignHotspotVerification(hotspot)}
                         routeCoordinates={routeData.coordinates}
                         routeStops={routeData.stops}
                         height="clamp(280px, 38vh, 460px)"
                     />
                 </section>
 
-                {/* =========================================================================
-                    2. MUNICIPAL ILLEGAL DUMPING RECURRING HOTSPOTS SECTION
-                ========================================================================= */}
-                <section className="municipal-hotspots-section" id="driver-hotspots">
-                    <div className="section-title-row">
-                        <div className="title-left-group">
-                            <div className="hotspot-badge-tag-orange">
-                                <Flame size={14} />
-                                <span>Recurring Waste Hotspots</span>
-                            </div>
-                            <h2>High-Risk Illegal Dumping Areas</h2>
-                            <p>
-                                Analytical clusters requiring municipal inspection and verification.
-                            </p>
-                        </div>
-
-                        <div className="demo-toggle-wrap-small">
-                            <label className="demo-toggle-label-small">
-                                <span>🧪 Demo</span>
-                                <input
-                                    type="checkbox"
-                                    checked={isDemoMode}
-                                    onChange={(e) => setIsDemoMode(e.target.checked)}
-                                />
-                            </label>
-                        </div>
-                    </div>
-
-                    {hotspotsList.length === 0 ? (
-                        <div className="empty-hotspot-card-municipal">
-                            <Shield size={32} color="#16a34a" />
-                            <h4>No Recurring Dumping Hotspots Active</h4>
-                            <p>All current waste reports are isolated incidents.</p>
-                        </div>
-                    ) : (
-                        <div className="municipal-hotspots-stack">
-                            {hotspotsList.map((hotspot) => {
-                                const isHigh = hotspot.risk_level === "HIGH";
-
-                                return (
-                                    <div
-                                        key={hotspot.id}
-                                        className={`municipal-hotspot-card ${isHigh ? "high-priority" : "medium-priority"}`}
-                                    >
-                                        <div className="m-hotspot-header">
-                                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                                <span className={`m-risk-badge ${hotspot.risk_level.toLowerCase()}`}>
-                                                    {isHigh ? "🚨 HIGH RISK" : "⚠️ MEDIUM RISK"}
-                                                </span>
-                                                <strong style={{ fontSize: "14px", color: "var(--ct-text-main)" }}>
-                                                    {hotspot.dominant_category}
-                                                </strong>
-                                            </div>
-                                            <span className="m-score-tag">Score: {hotspot.risk_score}/100</span>
-                                        </div>
-
-                                        {hotspot.has_medical_waste && (
-                                            <div className="m-medical-alert-line">
-                                                ☣️ <strong>Priority Biohazard:</strong> Repeated medical waste / sharps dumped in this sector.
-                                            </div>
-                                        )}
-
-                                        <div className="m-hotspot-body-grid">
-                                            <div>
-                                                <span className="m-sub-label">Location:</span>
-                                                <strong className="m-sub-val font-mono">{hotspot.latitude.toFixed(4)}, {hotspot.longitude.toFixed(4)}</strong>
-                                            </div>
-                                            <div>
-                                                <span className="m-sub-label">Reports:</span>
-                                                <strong className="m-sub-val">{hotspot.report_count} across {hotspot.unique_dates} dates</strong>
-                                            </div>
-                                            <div>
-                                                <span className="m-sub-label">Pattern:</span>
-                                                <span className="m-sub-val">{hotspot.pattern}</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="m-recommended-action-box">
-                                            <strong>Recommended Action:</strong> {hotspot.recommended_action}
-                                        </div>
-
-                                        <div className="m-hotspot-actions">
-                                            <button
-                                                className="btn-m-view-map"
-                                                onClick={() => {
-                                                    setSelectedHotspotId(hotspot.id);
-                                                    const el = document.getElementById("driver-map");
-                                                    if (el) el.scrollIntoView({ behavior: "smooth" });
-                                                }}
-                                            >
-                                                <MapPin size={14} /> View on Map
-                                            </button>
-
-                                            <button
-                                                className="btn-m-assign"
-                                                onClick={() => handleAssignHotspotVerification(hotspot)}
-                                            >
-                                                <CheckCircle size={14} /> Assign for Verification
-                                            </button>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </section>
-
-                {/* 3. OPTIMIZED ROUTE CARD */}
+                {/* 2. OPTIMIZED ROUTE CARD */}
                 <section className="driver-route-card" id="driver-route">
                     <div className="route-text-content">
                         <h3>{t("driver.optimizedRoute", "AI Route Optimization")}</h3>
@@ -890,7 +713,7 @@ function DriverDashboard({ onBack = () => {} }) {
                     )}
                 </section>
 
-                {/* 4. TODAY'S COLLECTION REQUESTS */}
+                {/* 3. TODAY'S COLLECTION TASKS */}
                 <section className="driver-requests-section" id="driver-requests">
                     <div className="section-title-row">
                         <div>
@@ -1045,18 +868,6 @@ function DriverDashboard({ onBack = () => {} }) {
                 >
                     <LayoutDashboard size={20} />
                     <span>{t("driver.navHome", "Dashboard")}</span>
-                </button>
-
-                <button
-                    className={`bottom-nav-item ${mobileTab === "hotspots" ? "active" : ""}`}
-                    onClick={() => {
-                        setMobileTab("hotspots");
-                        const el = document.getElementById("driver-hotspots");
-                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                    }}
-                >
-                    <Flame size={20} />
-                    <span>Hotspots</span>
                 </button>
 
                 <button
