@@ -37,7 +37,6 @@ import {
 import { getAllReports, asyncFetchAllReports, verifyReport, asyncVerifyReport, asyncVerifyAllReports } from "../utils/reportStorage";
 import { getDriverLocations, getDriverStatus, asyncFetchActiveDrivers } from "../utils/driverLocationStorage";
 import { calculateDumpingHotspots, generateDemoHotspotReports, DEFAULT_RADIUS_METERS } from "../utils/patternDetector";
-import { fetchIllegalDumpingHotspotsApi } from "../services/api";
 import CollectionMap from "../components/CollectionMap";
 import ThemeToggle from "../components/ThemeToggle";
 import { formatLocalizedDateTime } from "../i18n";
