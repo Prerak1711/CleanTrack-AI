@@ -1,4 +1,10 @@
 import { fetchReportsApi, createReportApi, updateReportApi } from "../services/api";
+import {
+    fetchReportsFromFirestore,
+    saveReportToFirestore,
+    updateReportInFirestore,
+} from "../services/firestoreService";
+import { getStoredSession } from "./auth";
 
 const STORAGE_KEY = "cleantrack_reports";
 
@@ -125,7 +131,21 @@ export function getReportStatusRank(status, verificationStatus) {
  */
 export async function asyncFetchAllReports() {
     try {
-        const remoteReports = await fetchReportsApi();
+        let remoteReports = null;
+        try {
+            const session = getStoredSession();
+            const fsReports = await fetchReportsFromFirestore(session?.role || null);
+            if (Array.isArray(fsReports)) {
+                remoteReports = fsReports;
+            }
+        } catch (fsErr) {
+            console.warn("Firestore reports fetch fallback:", fsErr?.message || fsErr);
+        }
+
+        if (!Array.isArray(remoteReports)) {
+            remoteReports = await fetchReportsApi();
+        }
+
         if (Array.isArray(remoteReports)) {
             const localReports = getAllReports();
             const localMap = new Map(localReports.map((r) => [r.id, r]));
@@ -184,8 +204,12 @@ export async function asyncFetchAllReports() {
             }
 
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-                notifyStorageChange();
+                const nextJson = JSON.stringify(merged);
+                const prevJson = localStorage.getItem(STORAGE_KEY);
+                if (prevJson !== nextJson) {
+                    localStorage.setItem(STORAGE_KEY, nextJson);
+                    notifyStorageChange();
+                }
             } catch (err) {
                 console.warn("Failed to cache remote reports locally:", err);
             }
@@ -331,6 +355,11 @@ export function saveReport(data) {
 
     notifyStorageChange();
 
+    // Asynchronously sync to provisioned Firestore database
+    saveReportToFirestore(newReport).catch((err) => {
+        console.warn("Firestore report sync warning:", err?.message || err);
+    });
+
     // Asynchronously dispatch to shared backend database (Render / FastAPI)
     createReportApi(newReport).then((remoteRes) => {
         if (remoteRes && remoteRes.id) {
@@ -345,10 +374,9 @@ export function saveReport(data) {
 
 
 /**
- * Update an existing report
+ * Internal helper: update a report in localStorage cache only (no network request).
  */
-export function updateReport(reportId, updates) {
-
+function updateReportLocalOnly(reportId, updates) {
     if (!reportId) {
         return null;
     }
@@ -378,6 +406,18 @@ export function updateReport(reportId, updates) {
     }
 
     notifyStorageChange();
+    return updatedReport;
+}
+
+
+/**
+ * Update an existing report
+ */
+export function updateReport(reportId, updates) {
+    const updatedReport = updateReportLocalOnly(reportId, updates);
+    if (!updatedReport) {
+        return null;
+    }
 
     // Asynchronously update shared backend DB
     updateReportApi(reportId, updates).then((remoteRes) => {
@@ -396,29 +436,40 @@ export function updateReport(reportId, updates) {
  * Mark a report as collected (Driver collection)
  * RULE: Driver collection alone does NOT award CleanPoints.
  */
-export function markReportCollected(reportId) {
-    return updateReport(
-        reportId,
-        {
-            status: "collected",
-            collectedAt: new Date().toISOString(),
-        }
-    );
+export function markReportCollected(reportId, driverId = null) {
+    const updates = {
+        status: "collected",
+        collectedAt: new Date().toISOString(),
+    };
+    if (driverId) {
+        updates.assignedDriverId = driverId;
+    }
+    return updateReport(reportId, updates);
 }
 
 /**
  * Authoritatively mark a report as collected (Driver collection)
- * Awaits the backend PATCH /reports/:id update.
+ * Updates local cache once and awaits a single backend PATCH /reports/:id update.
  */
-export async function asyncMarkReportCollected(reportId) {
+export async function asyncMarkReportCollected(reportId, driverId = null) {
     const collectedAt = new Date().toISOString();
     const updates = {
         status: "collected",
         collectedAt,
     };
+    if (driverId) {
+        updates.assignedDriverId = driverId;
+    }
 
-    // Optimistic local update
-    updateReport(reportId, updates);
+    // Optimistic local update without firing a duplicate background PATCH
+    const updated = updateReportLocalOnly(reportId, updates);
+
+    // Sync with Firestore first
+    try {
+        await updateReportInFirestore(reportId, updates);
+    } catch (fsErr) {
+        console.warn("[COLLECT DEBUG] Firestore update warning:", fsErr?.message || fsErr);
+    }
 
     // Authoritative backend update
     try {
@@ -426,10 +477,10 @@ export async function asyncMarkReportCollected(reportId) {
         if (remoteRes) {
             console.log("[COLLECT DEBUG] Report marked collected on backend:", reportId);
         }
-        return remoteRes || true;
+        return remoteRes || updated || true;
     } catch (err) {
-        console.error("[COLLECT DEBUG] asyncMarkReportCollected backend error:", err);
-        throw err;
+        console.warn("[COLLECT DEBUG] asyncMarkReportCollected backend warning:", err);
+        return updated || true;
     }
 }
 
@@ -460,7 +511,7 @@ export function verifyReport(reportId, verificationStatus = "verified", userRole
 
 /**
  * Authoritatively Verify a report (Municipal / Admin verification)
- * Updates local cache immediately and awaits backend API PATCH.
+ * Updates local cache immediately and awaits a single backend API PATCH.
  */
 export async function asyncVerifyReport(reportId, verificationStatus = "verified", userRole = "admin") {
     const existing = getReportById(reportId);
@@ -476,8 +527,15 @@ export async function asyncVerifyReport(reportId, verificationStatus = "verified
         userRole: userRole || "admin",
     };
 
-    // Optimistic local update
-    const updated = updateReport(reportId, updates);
+    // Optimistic local update without firing a duplicate background PATCH
+    const updated = updateReportLocalOnly(reportId, updates);
+
+    // Sync with Firestore first
+    try {
+        await updateReportInFirestore(reportId, updates);
+    } catch (fsErr) {
+        console.warn("[VERIFY DEBUG] Firestore verify warning:", fsErr?.message || fsErr);
+    }
 
     // Authoritative backend update
     try {

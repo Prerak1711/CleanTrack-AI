@@ -8,6 +8,11 @@ import {
     fetchActiveDriversApi,
     setDriverOfflineApi,
 } from "../services/api";
+import {
+    updateDriverLocationInFirestore,
+    fetchActiveDriversFromFirestore,
+    setDriverOfflineInFirestore,
+} from "../services/firestoreService";
 
 const STORAGE_KEY = "cleantrack_driver_locations";
 
@@ -58,6 +63,16 @@ export function getDriverLocation(driverId) {
  * @returns {Promise<Array>}
  */
 export async function asyncFetchActiveDrivers() {
+    try {
+        const fsDrivers = await fetchActiveDriversFromFirestore();
+        if (Array.isArray(fsDrivers) && fsDrivers.length > 0) {
+            setCachedDriverLocations(fsDrivers);
+            return fsDrivers;
+        }
+    } catch (fsErr) {
+        console.warn("Firestore active drivers fallback:", fsErr?.message || fsErr);
+    }
+
     try {
         const remoteDrivers = await fetchActiveDriversApi();
         if (Array.isArray(remoteDrivers)) {
@@ -115,6 +130,18 @@ export async function asyncUpdateDriverLocation(driverId, location) {
         // Ignore custom event failure in non-browser env
     }
 
+    // Sync to Firestore
+    try {
+        await updateDriverLocationInFirestore(driverId, {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            driverName: location.driverName || "Driver",
+            isOnline: location.isOnline !== false,
+        });
+    } catch (fsErr) {
+        console.warn("Firestore driver location update deferred:", fsErr?.message || fsErr);
+    }
+
     // Send to backend
     try {
         await updateDriverLocationApi(driverId, {
@@ -148,6 +175,12 @@ export async function asyncSetDriverOffline(driverId) {
         window.dispatchEvent(new CustomEvent("cleantrack_driver_location_updated", { detail: { driverId, isOnline: false } }));
     } catch {
         // Ignore
+    }
+
+    try {
+        await setDriverOfflineInFirestore();
+    } catch (fsErr) {
+        console.warn("Firestore set driver offline warning:", fsErr?.message || fsErr);
     }
 
     try {

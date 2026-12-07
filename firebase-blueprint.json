@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated CleanTrack user profile and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["citizen", "municipal", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "WasteReport": {
+      "title": "WasteReport",
+      "description": "Citizen-submitted AI-verified waste incident tracked through municipal collection and verification.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High"]
+        },
+        "severityReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "objectCount": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["reported", "collected", "verified"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected"]
+        },
+        "cleanPoints": {
+          "type": "number"
+        },
+        "pointsAwarded": {
+          "type": "boolean"
+        },
+        "assignedDriverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "collectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "reporterName",
+        "category",
+        "severity",
+        "latitude",
+        "longitude",
+        "status",
+        "verificationStatus",
+        "cleanPoints",
+        "pointsAwarded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DriverLocation": {
+      "title": "DriverLocation",
+      "description": "Live GPS location and online presence of an active municipal waste collection driver.",
+      "type": "object",
+      "properties": {
+        "driverId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Online", "Stale", "Offline"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "driverId",
+        "driverName",
+        "latitude",
+        "longitude",
+        "isOnline",
+        "status",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and trusted RBAC roles, readable only by the owner or an admin."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/WasteReport" },
+      "description": "Waste incident reports created by citizens and managed by municipal staff and admins."
+    },
+    "/driver_locations/{driverId}": {
+      "schema": { "$ref": "#/entities/DriverLocation" },
+      "description": "Real-time municipal driver GPS coordinates and presence status."
+    }
+  }
+}

@@ -657,8 +657,8 @@ function ReportWaste({ onBack = () => {} }) {
             // AUTHENTICATION CHECK & USER IDENTITY
             // =================================================
             if (!currentUser) {
-                alert("Authentication required. Please log in as a citizen before submitting a waste report.");
-                setIsAnalyzing(false);
+                setAiError("Authentication required. Please log in as a citizen before submitting a waste report.");
+                setSubmitting(false);
                 return;
             }
 

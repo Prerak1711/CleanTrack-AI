@@ -185,6 +185,18 @@ function MapBoundsController({ points, selectedPoint, resetTrigger }) {
     const prevTargetKeyRef = useRef(null);
     const initialFitDoneRef = useRef(false);
 
+    // Ensure Leaflet recalculates container dimensions cleanly after layout settles
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            try {
+                map.invalidateSize();
+            } catch {
+                // Ignore if map was unmounted
+            }
+        }, 250);
+        return () => clearTimeout(timer);
+    }, [map]);
+
     // Zoom & Focus to a newly selected hotspot / report ONLY when target actually changes
     useEffect(() => {
         if (
@@ -279,18 +291,38 @@ function CollectionMap({
     const defaultCenter = [23.0225, 72.5714];
     const [resetCount, setResetCount] = useState(0);
 
-    // Combine driver locations
+    // Combine driver locations and guard against malformed coordinates
     const activeDrivers = useMemo(() => {
-        const list = [...driverLocations];
-        if (driverLocation && typeof driverLocation.latitude === "number" && typeof driverLocation.longitude === "number") {
-            if (!list.some((d) => d.driverId === (driverLocation.driverId || "driver-01"))) {
+        const list = (Array.isArray(driverLocations) ? driverLocations : [])
+            .filter(
+                (d) =>
+                    d &&
+                    typeof d.latitude === "number" &&
+                    typeof d.longitude === "number" &&
+                    Number.isFinite(d.latitude) &&
+                    Number.isFinite(d.longitude)
+            )
+            .map((d) => ({
+                ...d,
+                driverId: String(d.driverId || "driver-01"),
+            }));
+
+        if (
+            driverLocation &&
+            typeof driverLocation.latitude === "number" &&
+            typeof driverLocation.longitude === "number" &&
+            Number.isFinite(driverLocation.latitude) &&
+            Number.isFinite(driverLocation.longitude)
+        ) {
+            const safeDriverId = String(driverLocation.driverId || "driver-01");
+            if (!list.some((d) => d.driverId === safeDriverId)) {
                 list.push({
-                    driverId: driverLocation.driverId || "driver-01",
+                    driverId: safeDriverId,
                     driverName: driverLocation.driverName || "Driver",
                     latitude: driverLocation.latitude,
                     longitude: driverLocation.longitude,
                     updatedAt: driverLocation.updatedAt || new Date().toISOString(),
-                    status: driverLocation.status || "Online"
+                    status: driverLocation.status || "Online",
                 });
             }
         }
@@ -706,7 +738,7 @@ function CollectionMap({
                                 <div style={{ textAlign: "left", width: "210px", fontFamily: "sans-serif" }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
                                         <strong style={{ fontSize: "14px", color: "#166534" }}>
-                                            🚛 {driver.driverName ? `${driver.driverName} (${driver.driverId.length > 10 ? driver.driverId.slice(0, 8) + '...' : driver.driverId})` : driver.driverId}
+                                            🚛 {driver.driverName ? `${driver.driverName} (${String(driver.driverId).length > 10 ? String(driver.driverId).slice(0, 8) + "..." : String(driver.driverId)})` : String(driver.driverId)}
                                         </strong>
                                         <span style={{
                                             fontSize: "11px",

@@ -1,22 +1,50 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Read and sanitize Supabase environment configuration
-let rawUrl = (import.meta.env.VITE_SUPABASE_URL || "").trim();
-rawUrl = rawUrl.replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
+function normalizeSupabaseUrl(value) {
+    if (typeof value !== "string") return "";
+    let cleaned = value.trim().replace(/^["']|["']$/g, "").trim();
+    if (!cleaned) return "";
 
-const supabaseUrl = rawUrl;
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || "").trim();
+    if (/^[a-z0-9-]+\.supabase\.co(\/.*)?$/i.test(cleaned)) {
+        cleaned = `https://${cleaned}`;
+    }
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+    cleaned = cleaned.replace(/\/rest\/v1\/?$/i, "").replace(/\/+$/, "");
 
-export const supabase = isSupabaseConfigured
-    ? createClient(supabaseUrl, supabaseAnonKey, {
-          auth: {
-              persistSession: false,
-              autoRefreshToken: false,
-          },
-      })
-    : null;
+    try {
+        const parsed = new URL(cleaned);
+        if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
+            return "";
+        }
+        return cleaned;
+    } catch {
+        return "";
+    }
+}
+
+const supabaseUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL || "");
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+
+function createSafeSupabaseClient(url, anonKey) {
+    if (!url || !anonKey) return null;
+    try {
+        return createClient(url, anonKey, {
+            auth: {
+                persistSession: false,
+                autoRefreshToken: false,
+            },
+        });
+    } catch (err) {
+        console.warn("Supabase client initialization skipped:", err?.message || err);
+        return null;
+    }
+}
+
+export const supabase = createSafeSupabaseClient(supabaseUrl, supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(supabase);
 
 /**
  * Helper to convert Base64 Data URL to Blob
@@ -67,6 +95,38 @@ async function getAccessibleImageUrl(filePath) {
     } catch (err) {
         console.warn("getAccessibleImageUrl error:", err);
         return filePath;
+    }
+}
+
+/**
+ * Upload base64 waste image to Supabase Storage bucket 'waste-images'
+ */
+async function uploadWasteImageToSupabase(reportId, imageBase64, imageName = "waste_photo.jpg") {
+    if (!supabase || !reportId || !imageBase64) return null;
+
+    try {
+        const blob = dataURLtoBlob(imageBase64);
+        if (!blob) return null;
+
+        const safeName = (imageName || "waste_photo.jpg").replace(/[^a-zA-Z0-9._-]/g, "_");
+        const filePath = `reports/${reportId}/${Date.now()}_${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+            .from("waste-images")
+            .upload(filePath, blob, {
+                contentType: blob.type || "image/jpeg",
+                upsert: true,
+            });
+
+        if (uploadError) {
+            console.warn("Supabase image upload warning:", uploadError.message);
+            return null;
+        }
+
+        return await getAccessibleImageUrl(filePath);
+    } catch (err) {
+        console.warn("uploadWasteImageToSupabase error:", err);
+        return null;
     }
 }
 

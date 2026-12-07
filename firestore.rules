@@ -1,0 +1,259 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'p4prerak@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isMunicipal() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'municipal'
+      );
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['citizen', 'municipal', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWasteReport(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'reporterName', 'category', 'severity',
+          'latitude', 'longitude', 'status', 'verificationStatus',
+          'cleanPoints', 'pointsAwarded', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'reporterName', 'category', 'severity',
+          'severityReason', 'description', 'confidence', 'objectCount',
+          'latitude', 'longitude', 'status', 'verificationStatus',
+          'cleanPoints', 'pointsAwarded', 'assignedDriverId',
+          'createdAt', 'updatedAt', 'collectedAt', 'verifiedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.severity in ['Low', 'Medium', 'High'] &&
+        (!('severityReason' in data) || (data.severityReason is string && data.severityReason.size() <= 500)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 1)) &&
+        (!('objectCount' in data) || (data.objectCount is number && data.objectCount >= 0 && data.objectCount <= 1000)) &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.status in ['reported', 'collected', 'verified'] &&
+        data.verificationStatus in ['pending', 'verified', 'rejected'] &&
+        data.cleanPoints is number && data.cleanPoints >= 0 && data.cleanPoints <= 100 &&
+        data.pointsAwarded is bool &&
+        (!('assignedDriverId' in data) || data.assignedDriverId == null || isValidId(data.assignedDriverId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('collectedAt' in data) || data.collectedAt == null || data.collectedAt is timestamp) &&
+        (!('verifiedAt' in data) || data.verifiedAt == null || data.verifiedAt is timestamp);
+    }
+
+    function isValidDriverLocation(data) {
+      return data.keys().hasAll([
+          'driverId', 'driverName', 'latitude', 'longitude', 'isOnline', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'driverId', 'driverName', 'latitude', 'longitude', 'isOnline', 'status', 'updatedAt'
+        ]) &&
+        isValidId(data.driverId) &&
+        data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 120 &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.isOnline is bool &&
+        data.status in ['Online', 'Stale', 'Offline'] &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION: /users/{userId}
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (request.auth.uid == userId && incoming().role == 'citizen') ||
+          isAdmin()
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // COLLECTION: /reports/{reportId}
+    // =========================================================================
+
+    match /reports/{reportId} {
+      allow get: if isVerifiedUser() && isValidId(reportId) && (
+        existing().userId == request.auth.uid || isMunicipal()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.userId == request.auth.uid || isMunicipal()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidWasteReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'reported' &&
+        incoming().verificationStatus == 'pending' &&
+        incoming().cleanPoints == 0 &&
+        incoming().pointsAwarded == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidWasteReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin override for any non-immutable field corrections
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'verificationStatus', 'cleanPoints', 'pointsAwarded',
+            'assignedDriverId', 'collectedAt', 'verifiedAt', 'updatedAt'
+          ])) ||
+          // Tier 2 Action A: Municipal driver marks a pending report as collected (no points awarded)
+          (
+            isMunicipal() &&
+            existing().status != 'verified' &&
+            incoming().status == 'collected' &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().cleanPoints == existing().cleanPoints &&
+            incoming().pointsAwarded == existing().pointsAwarded &&
+            incoming().collectedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'collectedAt', 'assignedDriverId', 'updatedAt'])
+          ) ||
+          // Tier 2 Action B: Municipal staff officially verifies cleanup and awards +10 CleanPoints
+          (
+            isMunicipal() &&
+            existing().status != 'verified' &&
+            incoming().status == 'verified' &&
+            incoming().verificationStatus == 'verified' &&
+            incoming().cleanPoints == 10 &&
+            incoming().pointsAwarded == true &&
+            incoming().verifiedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'verificationStatus', 'cleanPoints', 'pointsAwarded', 'verifiedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // =========================================================================
+    // COLLECTION: /driver_locations/{driverId}
+    // =========================================================================
+
+    match /driver_locations/{driverId} {
+      allow get: if isVerifiedUser() && isValidId(driverId) && (
+        request.auth.uid == driverId || isMunicipal()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.driverId == request.auth.uid || isMunicipal()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(driverId) &&
+        isValidDriverLocation(incoming()) &&
+        incoming().driverId == driverId &&
+        incoming().updatedAt == request.time &&
+        (
+          (isMunicipal() && request.auth.uid == driverId) ||
+          isAdmin()
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(driverId) &&
+        isValidDriverLocation(incoming()) &&
+        incoming().driverId == existing().driverId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'driverName', 'latitude', 'longitude', 'isOnline', 'status', 'updatedAt'
+        ]) &&
+        (
+          (isMunicipal() && request.auth.uid == driverId) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(driverId);
+    }
+  }
+}

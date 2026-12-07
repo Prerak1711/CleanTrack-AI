@@ -11,12 +11,16 @@ const SESSION_KEY = "cleantrack_auth_session";
  * ALL user authentications (passwords) are strictly verified by Firebase Authentication.
  * NO passwords exist in source code, localStorage, or frontend bundles.
  */
+export const BOOTSTRAPPED_ADMIN_EMAIL = "p4prerak@gmail.com";
+
 export const TRUSTED_STAFF_ROLES = {
+    "p4prerak@gmail.com": "admin",
     "admin@cleantrack.demo": "admin",
     "admin@cleantrack.ai": "admin",
     "municipal@cleantrack.demo": "municipal",
     "municipal@cleantrack.ai": "municipal",
     "driver@cleantrack.demo": "municipal",
+    "driver@cleantrack.ai": "municipal",
 };
 
 /**

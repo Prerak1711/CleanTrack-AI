@@ -103,9 +103,14 @@ function AdminDashboard({ onBack }) {
 
         syncAll();
 
-        const handleStorageChange = () => syncAll();
+        const handleLocalReportsUpdated = () => {
+            if (isMounted) setReports(getAllReports());
+        };
+        const handleStorageChange = () => {
+            if (isMounted) setReports(getAllReports());
+        };
         window.addEventListener("storage", handleStorageChange);
-        window.addEventListener("cleantrack_reports_updated", handleStorageChange);
+        window.addEventListener("cleantrack_reports_updated", handleLocalReportsUpdated);
 
         if (supabase) {
             try {
@@ -119,12 +124,12 @@ function AdminDashboard({ onBack }) {
             }
         }
 
-        const intervalId = setInterval(syncAll, 6000);
+        const intervalId = setInterval(syncAll, 8000);
 
         return () => {
             isMounted = false;
             window.removeEventListener("storage", handleStorageChange);
-            window.removeEventListener("cleantrack_reports_updated", handleStorageChange);
+            window.removeEventListener("cleantrack_reports_updated", handleLocalReportsUpdated);
             if (realtimeChannel && supabase) supabase.removeChannel(realtimeChannel);
             clearInterval(intervalId);
         };
@@ -212,7 +217,7 @@ function AdminDashboard({ onBack }) {
         }
 
         return baseDrivers.map((driver) => {
-            const status = getDriverStatus(driver.updatedAt, driver.status);
+            const status = getDriverStatus(driver);
             return {
                 ...driver,
                 status,
@@ -286,7 +291,8 @@ function AdminDashboard({ onBack }) {
     // OSRM driver route inspection
     const handleInspectDriverRoute = async (driver) => {
         if (!driver || typeof driver.latitude !== "number" || typeof driver.longitude !== "number") {
-            alert("Driver location is invalid.");
+            setInspectionTaskNotice("Driver location is currently unavailable for route inspection.");
+            setTimeout(() => setInspectionTaskNotice(null), 4000);
             return;
         }
 

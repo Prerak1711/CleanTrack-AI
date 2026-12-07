@@ -392,9 +392,13 @@ function MunicipalWrapper() {
 
     return (
         <DriverDashboard
-            onBack={() =>
-                navigate(-1)
-            }
+            onBack={() => {
+                if (window.history.length > 2) {
+                    navigate(-1);
+                } else {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+            }}
         />
     );
 }
@@ -409,9 +413,13 @@ function AdminWrapper() {
 
     return (
         <AdminDashboard
-            onBack={() =>
-                navigate(-1)
-            }
+            onBack={() => {
+                if (window.history.length > 2) {
+                    navigate(-1);
+                } else {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+            }}
         />
     );
 }

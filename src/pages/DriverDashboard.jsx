@@ -2,45 +2,38 @@ import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
     ArrowLeft,
-    Truck,
     MapPin,
     CheckCircle,
     Clock,
-    AlertTriangle,
     Navigation,
-    Camera,
-    Target,
-    Package,
     RefreshCw,
     Play,
     Compass,
-    Radio,
     LayoutDashboard,
     ListTodo,
     Map as MapIcon,
-    Bell,
-    User,
     Check,
     Menu,
     X,
     Home as HomeIcon,
-    Search,
+    ShieldCheck,
+    Flame,
+    ExternalLink,
 } from "lucide-react";
 
 import {
     getAllReports,
     asyncFetchAllReports,
-    markReportCollected,
     asyncMarkReportCollected,
+    asyncVerifyReport,
 } from "../utils/reportStorage";
 
 import {
-    saveDriverLocation,
-    getDriverStatus,
     asyncUpdateDriverLocation,
     asyncSetDriverOffline,
 } from "../utils/driverLocationStorage";
 
+import { calculateDumpingHotspots } from "../utils/patternDetector";
 import CollectionMap from "../components/CollectionMap";
 import ThemeToggle from "../components/ThemeToggle";
 import "./DriverDashboard.css";
@@ -48,20 +41,26 @@ import "./DriverDashboard.css";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
 
+const DEFAULT_DEPOT_LOCATION = {
+    latitude: 23.0225,
+    longitude: 72.5714,
+};
+
 function DriverDashboard({ onBack = () => {} }) {
     const { t } = useTranslation();
     const { currentUser, logout } = useAuth();
 
     const driverId =
         currentUser?.uid ||
+        currentUser?.id ||
         currentUser?.email ||
-        "driver-1";
+        "municipal-driver-1";
 
     const driverName =
         currentUser?.displayName ||
         currentUser?.name ||
         currentUser?.email?.split("@")[0] ||
-        "Driver";
+        "Municipal Staff";
 
     const [reports, setReports] = useState(() => {
         try {
@@ -73,10 +72,16 @@ function DriverDashboard({ onBack = () => {} }) {
     });
 
     const [selectedReport, setSelectedReport] = useState(null);
+    const [selectedHotspotId, setSelectedHotspotId] = useState(null);
+    const [showHotspots, setShowHotspots] = useState(true);
     const [isRefreshingReports, setIsRefreshingReports] = useState(false);
     const [mobileTab, setMobileTab] = useState("home");
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [taskFilter, setTaskFilter] = useState("pending");
+    const [collectingIds, setCollectingIds] = useState(() => new Set());
+    const [verifyingIds, setVerifyingIds] = useState(() => new Set());
+    const [actionNotice, setActionNotice] = useState(null);
+    const [routeNotice, setRouteNotice] = useState(null);
 
     const [driverLocation, setDriverLocation] = useState(null);
     const [driverStatus, setDriverStatus] = useState("Online");
@@ -94,7 +99,14 @@ function DriverDashboard({ onBack = () => {} }) {
 
     const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
 
-    // Synchronize reports authoritatively
+    const showNotice = useCallback((message) => {
+        setActionNotice(message);
+        setTimeout(() => {
+            setActionNotice((prev) => (prev === message ? null : prev));
+        }, 4500);
+    }, []);
+
+    // Synchronize reports authoritatively from backend/cache
     const syncReports = useCallback(async () => {
         try {
             const latestReports = await asyncFetchAllReports();
@@ -102,11 +114,12 @@ function DriverDashboard({ onBack = () => {} }) {
                 setReports(latestReports);
             }
         } catch (error) {
-            console.error("DRIVER DASHBOARD: Failed to synchronize reports:", error);
+            console.warn("DRIVER DASHBOARD: Using cached reports:", error?.message || error);
+            setReports(getAllReports());
         }
     }, []);
 
-    // Initial load + Realtime + Polling
+    // Initial load + Realtime + Polling (without self-triggering loop on cleantrack_reports_updated)
     useEffect(() => {
         let isMounted = true;
         let realtimeChannel = null;
@@ -116,9 +129,17 @@ function DriverDashboard({ onBack = () => {} }) {
         };
         initialSync();
 
-        const handleStorageChange = () => syncReports();
-        window.addEventListener("storage", handleStorageChange);
-        window.addEventListener("cleantrack_reports_updated", handleStorageChange);
+        const handleLocalReportsUpdated = () => {
+            if (isMounted) setReports(getAllReports());
+        };
+        const handleCrossTabStorage = (event) => {
+            if (isMounted && (!event.key || event.key === "cleantrack_reports")) {
+                setReports(getAllReports());
+            }
+        };
+
+        window.addEventListener("storage", handleCrossTabStorage);
+        window.addEventListener("cleantrack_reports_updated", handleLocalReportsUpdated);
 
         if (supabase) {
             try {
@@ -127,7 +148,9 @@ function DriverDashboard({ onBack = () => {} }) {
                     .on(
                         "postgres_changes",
                         { event: "*", schema: "public", table: "reports" },
-                        () => syncReports()
+                        () => {
+                            if (isMounted) syncReports();
+                        }
                     )
                     .subscribe();
             } catch (err) {
@@ -135,79 +158,104 @@ function DriverDashboard({ onBack = () => {} }) {
             }
         }
 
-        const intervalId = setInterval(() => syncReports(), 5000);
+        const intervalId = setInterval(() => {
+            if (isMounted) syncReports();
+        }, 8000);
 
         return () => {
             isMounted = false;
-            window.removeEventListener("storage", handleStorageChange);
-            window.removeEventListener("cleantrack_reports_updated", handleStorageChange);
+            window.removeEventListener("storage", handleCrossTabStorage);
+            window.removeEventListener("cleantrack_reports_updated", handleLocalReportsUpdated);
             if (realtimeChannel && supabase) supabase.removeChannel(realtimeChannel);
             clearInterval(intervalId);
         };
     }, [syncReports]);
 
-    // Live continuous GPS tracking & periodic backend heartbeat
+    // Live continuous GPS tracking & periodic backend heartbeat (with depot fallback if GPS blocked)
     useEffect(() => {
         let isMounted = true;
         let watchId = null;
         let lastReportedPos = null;
-
-        if (!("geolocation" in navigator)) {
-            setGpsError("GPS is not supported on this browser/device.");
-            setIsLocating(false);
-            setDriverStatus("Offline");
-            return;
-        }
 
         const sendHeartbeat = (loc) => {
             if (!loc) return;
             asyncUpdateDriverLocation(loc.driverId, {
                 latitude: loc.latitude,
                 longitude: loc.longitude,
-                accuracy: loc.accuracy,
-                heading: loc.heading,
-                speed: loc.speed,
-                status: "Online",
+                accuracy: loc.accuracy ?? null,
+                heading: loc.heading ?? null,
+                speed: loc.speed ?? null,
+                driverName: loc.driverName || driverName,
+                isOnline: true,
             }).catch((err) => {
                 console.warn("Driver location heartbeat warning:", err);
             });
         };
 
-        const handlePositionSuccess = (pos) => {
+        const applyFallbackDepotLocation = (reason) => {
             if (!isMounted) return;
-            const updated = {
+            const fallbackLoc = {
                 driverId,
                 driverName,
-                latitude: pos.coords.latitude,
-                longitude: pos.coords.longitude,
-                accuracy: pos.coords.accuracy,
-                heading: pos.coords.heading,
-                speed: pos.coords.speed,
+                latitude: DEFAULT_DEPOT_LOCATION.latitude,
+                longitude: DEFAULT_DEPOT_LOCATION.longitude,
+                accuracy: null,
+                heading: null,
+                speed: null,
                 status: "Online",
+                isFallback: true,
                 updatedAt: new Date().toISOString(),
             };
-
-            setDriverLocation(updated);
+            setDriverLocation((prev) => prev || fallbackLoc);
             setDriverStatus("Online");
             setIsLocating(false);
-            setGpsError(null);
-            saveDriverLocation(updated);
-            lastReportedPos = updated;
-            sendHeartbeat(updated);
+            setGpsError(reason);
+            if (!lastReportedPos) {
+                lastReportedPos = fallbackLoc;
+                sendHeartbeat(fallbackLoc);
+            }
         };
 
-        const handlePositionError = (err) => {
-            if (!isMounted) return;
-            console.warn("Driver geolocation warning:", err.message);
-            setIsLocating(false);
-            setDriverStatus("Online");
-        };
+        if (!("geolocation" in navigator)) {
+            applyFallbackDepotLocation("Live GPS unavailable in this browser — using municipal depot coordinates.");
+        } else {
+            const handlePositionSuccess = (pos) => {
+                if (!isMounted) return;
+                const updated = {
+                    driverId,
+                    driverName,
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude,
+                    accuracy: pos.coords.accuracy,
+                    heading: pos.coords.heading,
+                    speed: pos.coords.speed,
+                    status: "Online",
+                    isFallback: false,
+                    updatedAt: new Date().toISOString(),
+                };
 
-        watchId = navigator.geolocation.watchPosition(
-            handlePositionSuccess,
-            handlePositionError,
-            { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-        );
+                setDriverLocation(updated);
+                setDriverStatus("Online");
+                setIsLocating(false);
+                setGpsError(null);
+                lastReportedPos = updated;
+                sendHeartbeat(updated);
+            };
+
+            const handlePositionError = (err) => {
+                if (!isMounted) return;
+                console.warn("Driver geolocation warning:", err?.message || err);
+                applyFallbackDepotLocation(
+                    "GPS permission unavailable — using municipal depot coordinates for routing."
+                );
+            };
+
+            watchId = navigator.geolocation.watchPosition(
+                handlePositionSuccess,
+                handlePositionError,
+                { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+            );
+        }
 
         const heartbeatInterval = setInterval(() => {
             if (lastReportedPos) {
@@ -217,7 +265,9 @@ function DriverDashboard({ onBack = () => {} }) {
 
         return () => {
             isMounted = false;
-            if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+            if (watchId !== null && "geolocation" in navigator) {
+                navigator.geolocation.clearWatch(watchId);
+            }
             clearInterval(heartbeatInterval);
             asyncSetDriverOffline(driverId).catch(() => {});
         };
@@ -226,23 +276,24 @@ function DriverDashboard({ onBack = () => {} }) {
     // Filter reports
     const pendingReports = useMemo(() => {
         return reports.filter(
-            (r) => r && r.status !== "collected" && r.status !== "verified"
+            (r) =>
+                r &&
+                r.status !== "collected" &&
+                r.status !== "verified" &&
+                r.verificationStatus !== "verified"
         );
     }, [reports]);
 
     const collectedReports = useMemo(() => {
-        return reports.filter((r) => r && r.status === "collected");
+        return reports.filter(
+            (r) => r && r.status === "collected" && r.verificationStatus !== "verified"
+        );
     }, [reports]);
 
     const verifiedReports = useMemo(() => {
         return reports.filter(
             (r) => r && (r.verificationStatus === "verified" || r.status === "verified")
         );
-    }, [reports]);
-
-    const todayReports = useMemo(() => {
-        const todayStr = new Date().toISOString().slice(0, 10);
-        return reports.filter((r) => r && (r.createdAt || "").startsWith(todayStr));
     }, [reports]);
 
     const highCount = useMemo(
@@ -252,10 +303,30 @@ function DriverDashboard({ onBack = () => {} }) {
 
     const displayedReports = useMemo(() => {
         if (taskFilter === "pending") return pendingReports;
+        if (taskFilter === "high") return pendingReports.filter((r) => r.severity === "High");
         if (taskFilter === "collected") return collectedReports;
         if (taskFilter === "verified") return verifiedReports;
         return reports;
     }, [taskFilter, reports, pendingReports, collectedReports, verifiedReports]);
+
+    // Ensure map displays active tab reports + any explicitly focused report
+    const mapReports = useMemo(() => {
+        const list = [...displayedReports];
+        if (selectedReport && !list.some((r) => r.id === selectedReport.id)) {
+            list.push(selectedReport);
+        }
+        return list;
+    }, [displayedReports, selectedReport]);
+
+    // Recurring illegal dumping hotspots for municipal awareness
+    const hotspotsList = useMemo(() => {
+        try {
+            const analysis = calculateDumpingHotspots(reports, { minReports: 2 });
+            return Array.isArray(analysis?.hotspots) ? analysis.hotspots : [];
+        } catch {
+            return [];
+        }
+    }, [reports]);
 
     // Refresh reports manually
     const refreshReports = async () => {
@@ -263,7 +334,7 @@ function DriverDashboard({ onBack = () => {} }) {
         try {
             await syncReports();
         } finally {
-            setTimeout(() => setIsRefreshingReports(false), 500);
+            setTimeout(() => setIsRefreshingReports(false), 400);
         }
     };
 
@@ -284,22 +355,21 @@ function DriverDashboard({ onBack = () => {} }) {
 
     // Calculate smart road route using OSRM
     const handleCalculateRoute = async () => {
+        setRouteNotice(null);
         const validPending = pendingReports.filter(
             (r) =>
                 typeof r?.location?.latitude === "number" &&
-                typeof r?.location?.longitude === "number"
+                typeof r?.location?.longitude === "number" &&
+                Number.isFinite(r.location.latitude) &&
+                Number.isFinite(r.location.longitude)
         );
 
         if (validPending.length === 0) {
-            alert(t("driver.noPendingReports", "No pending waste reports to route!"));
+            setRouteNotice(t("driver.noPendingPickups", "No pending waste reports with GPS coordinates to route."));
             return;
         }
 
-        const startPos = driverLocation || {
-            latitude: 23.0225,
-            longitude: 72.5714,
-        };
-
+        const startPos = driverLocation || DEFAULT_DEPOT_LOCATION;
         setIsCalculatingRoute(true);
 
         const unvisited = [...validPending];
@@ -380,10 +450,20 @@ function DriverDashboard({ onBack = () => {} }) {
                 ]),
             ];
 
+            let totalDist = 0;
+            for (let i = 1; i < straightLineCoordinates.length; i++) {
+                totalDist += getHaversineDistanceKm(
+                    straightLineCoordinates[i - 1][0],
+                    straightLineCoordinates[i - 1][1],
+                    straightLineCoordinates[i][0],
+                    straightLineCoordinates[i][1]
+                );
+            }
+
             setRouteData({
                 stops: orderedStops,
-                distanceKm: (orderedStops.length * 1.5).toFixed(1),
-                durationMin: orderedStops.length * 4,
+                distanceKm: Math.max(0.5, totalDist).toFixed(1),
+                durationMin: Math.max(3, Math.ceil((totalDist / 25) * 60)),
                 isCalculated: true,
                 coordinates: straightLineCoordinates,
                 error: null,
@@ -395,21 +475,65 @@ function DriverDashboard({ onBack = () => {} }) {
 
     // Mark single report collected
     const handleCollectReport = async (reportId) => {
-        markReportCollected(reportId, driverId);
-        setReports(getAllReports());
+        if (!reportId || collectingIds.has(reportId)) return;
 
-        if (routeData.stops.some((s) => s.id === reportId)) {
-            setRouteData((prev) => ({
-                ...prev,
-                stops: prev.stops.filter((s) => s.id !== reportId),
-            }));
-        }
+        setCollectingIds((prev) => new Set(prev).add(reportId));
 
         try {
             await asyncMarkReportCollected(reportId, driverId);
             setReports(getAllReports());
+
+            setRouteData((prev) => {
+                if (!prev.stops.some((s) => s.id === reportId)) return prev;
+                const remainingStops = prev.stops.filter((s) => s.id !== reportId);
+                if (remainingStops.length === 0) {
+                    return {
+                        stops: [],
+                        distanceKm: "0.0",
+                        durationMin: 0,
+                        isCalculated: false,
+                        coordinates: [],
+                        error: null,
+                    };
+                }
+                return {
+                    ...prev,
+                    stops: remainingStops,
+                };
+            });
+
+            showNotice(t("driver.collectedSuccess", "Collection confirmed! Report moved to Collected queue."));
         } catch (err) {
             console.warn("Report collection sync warning:", err);
+            setReports(getAllReports());
+        } finally {
+            setCollectingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(reportId);
+                return next;
+            });
+        }
+    };
+
+    // Officially verify a collected report (Municipal Staff permission)
+    const handleVerifyReport = async (reportId) => {
+        if (!reportId || verifyingIds.has(reportId)) return;
+
+        setVerifyingIds((prev) => new Set(prev).add(reportId));
+
+        try {
+            await asyncVerifyReport(reportId, "verified", currentUser?.role || "municipal");
+            setReports(getAllReports());
+            showNotice(t("admin.reportVerifiedSuccess", "Report officially verified and +10 CleanPoints awarded!"));
+        } catch (err) {
+            console.warn("Municipal verification sync warning:", err);
+            setReports(getAllReports());
+        } finally {
+            setVerifyingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(reportId);
+                return next;
+            });
         }
     };
 
@@ -423,12 +547,31 @@ function DriverDashboard({ onBack = () => {} }) {
     const getSeverityClass = (severity) => {
         switch (severity) {
             case "High":
-                return "high";
+                return "severity-high";
             case "Medium":
-                return "medium";
+                return "severity-medium";
             default:
-                return "low";
+                return "severity-low";
         }
+    };
+
+    const handleLogout = async () => {
+        try {
+            await asyncSetDriverOffline(driverId);
+        } catch {
+            // Ignore offline error during logout
+        }
+        await logout();
+    };
+
+    const scrollToSection = (sectionId, tabName) => {
+        if (tabName) setMobileTab(tabName);
+        if (sectionId === "top") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            return;
+        }
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: "smooth" });
     };
 
     return (
@@ -444,8 +587,8 @@ function DriverDashboard({ onBack = () => {} }) {
                         <ArrowLeft size={18} />
                     </button>
                     <div className="driver-brand">
-                        <div className="brand-badge">{t("common.appName", "CleanTrack")} AI</div>
-                        <h1>{t("driver.portalTitle", "Driver Operations")}</h1>
+                        <div className="brand-badge">{t("driver.tag", "MUNICIPAL FLEET OPERATIONS")}</div>
+                        <h1>{t("driver.portalTitle", "Municipal Operations")}</h1>
                     </div>
                 </div>
 
@@ -455,7 +598,15 @@ function DriverDashboard({ onBack = () => {} }) {
 
                         <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`}>
                             <span className="status-dot"></span>
-                            <span>{isLocating ? "Locating GPS..." : driverStatus === "Online" ? "GPS Live" : "Offline"}</span>
+                            <span>
+                                {isLocating
+                                    ? "Locating GPS..."
+                                    : driverLocation?.isFallback
+                                    ? "Depot Mode"
+                                    : driverStatus === "Online"
+                                    ? "GPS Live"
+                                    : "Offline"}
+                            </span>
                         </div>
 
                         <button
@@ -473,7 +624,7 @@ function DriverDashboard({ onBack = () => {} }) {
                         {currentUser && (
                             <button
                                 className="logout-pill-btn"
-                                onClick={logout}
+                                onClick={handleLogout}
                                 title="Logout"
                             >
                                 Logout
@@ -502,7 +653,7 @@ function DriverDashboard({ onBack = () => {} }) {
                             <div className="driver-brand">
                                 <div className="brand-badge">{t("common.appName", "CleanTrack")} AI</div>
                                 <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--ct-text-main)", margin: 0 }}>
-                                    {t("driver.portalTitle", "Driver Operations")}
+                                    {t("driver.portalTitle", "Municipal Operations")}
                                 </h2>
                             </div>
                             <button className="drawer-close" onClick={() => setMobileMenuOpen(false)}>
@@ -513,7 +664,15 @@ function DriverDashboard({ onBack = () => {} }) {
                         <div className="drawer-body">
                             <div className={`driver-live-status ${(driverStatus || "Offline").toLowerCase()}`} style={{ width: "fit-content" }}>
                                 <span className="status-dot"></span>
-                                <span>{isLocating ? "Locating GPS..." : driverStatus === "Online" ? "GPS Live Tracking Active" : "GPS Tracking Offline"}</span>
+                                <span>
+                                    {isLocating
+                                        ? "Locating GPS..."
+                                        : driverLocation?.isFallback
+                                        ? "Municipal Depot Mode Active"
+                                        : driverStatus === "Online"
+                                        ? "GPS Live Tracking Active"
+                                        : "GPS Tracking Offline"}
+                                </span>
                             </div>
 
                             <div className="drawer-nav-section">
@@ -521,19 +680,18 @@ function DriverDashboard({ onBack = () => {} }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        onBack();
+                                        scrollToSection("top", "home");
                                     }}
                                 >
                                     <HomeIcon size={18} />
-                                    <span>Home / Citizen Portal</span>
+                                    <span>Dashboard Overview</span>
                                 </button>
 
                                 <button
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        const el = document.getElementById("driver-requests");
-                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                        scrollToSection("driver-requests", "tasks");
                                     }}
                                 >
                                     <ListTodo size={18} />
@@ -544,8 +702,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        const el = document.getElementById("driver-map");
-                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                        scrollToSection("driver-map", "map");
                                     }}
                                 >
                                     <MapIcon size={18} />
@@ -556,8 +713,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                     className="drawer-link-item"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        const el = document.getElementById("driver-route");
-                                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                                        scrollToSection("driver-route", "route");
                                     }}
                                 >
                                     <Navigation size={18} />
@@ -585,13 +741,13 @@ function DriverDashboard({ onBack = () => {} }) {
                                 <div className="drawer-footer-user">
                                     <div className="drawer-user-info">
                                         <strong>👤 {driverName}</strong>
-                                        <span>{currentUser.email || "driver@cleantrack.org"}</span>
+                                        <span>{currentUser.email || "municipal@cleantrack.demo"}</span>
                                     </div>
                                     <button
                                         className="drawer-logout-action"
                                         onClick={() => {
                                             setMobileMenuOpen(false);
-                                            logout();
+                                            handleLogout();
                                         }}
                                     >
                                         🚪 {t("common.logout", "Logout")}
@@ -605,6 +761,51 @@ function DriverDashboard({ onBack = () => {} }) {
 
             {/* MAIN CONTENT CONTAINER */}
             <main className="driver-main-container">
+                {actionNotice && (
+                    <div className="route-stats-pill" style={{ width: "100%" }}>
+                        ✓ {actionNotice}
+                    </div>
+                )}
+
+                {/* 0. QUICK KPI OVERVIEW */}
+                <section className="driver-kpi-section" aria-label="Operations Summary">
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "pending" ? "active" : ""}`}
+                        onClick={() => setTaskFilter("pending")}
+                    >
+                        <span className="kpi-title">{t("driver.pendingCollections", "Pending Pickups")}</span>
+                        <span className="kpi-count orange">{pendingReports.length}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "high" ? "active" : ""}`}
+                        onClick={() => setTaskFilter("high")}
+                    >
+                        <span className="kpi-title">{t("driver.highPriority", "High Priority")}</span>
+                        <span className="kpi-count purple">{highCount}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "collected" ? "active" : ""}`}
+                        onClick={() => setTaskFilter("collected")}
+                    >
+                        <span className="kpi-title">{t("driver.filterCollected", "Collected")}</span>
+                        <span className="kpi-count blue">{collectedReports.length}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        className={`kpi-card ${taskFilter === "verified" ? "active" : ""}`}
+                        onClick={() => setTaskFilter("verified")}
+                    >
+                        <span className="kpi-title">{t("driver.filterVerified", "Verified")}</span>
+                        <span className="kpi-count green">{verifiedReports.length}</span>
+                    </button>
+                </section>
+
                 {/* 1. MAP SECTION: LIVE WASTE LOCATIONS & NAVIGATION */}
                 <section className="driver-map-section" id="driver-map">
                     <div className="map-control-bar">
@@ -612,16 +813,30 @@ function DriverDashboard({ onBack = () => {} }) {
                             <span className="pulsing-green-dot"></span>
                             {t("driver.liveLocation", "Live Waste Locations & GPS")}
                         </div>
-                        <button
-                            className="view-map-btn"
-                            onClick={() => {
-                                const el = document.getElementById("driver-map");
-                                if (el) el.scrollIntoView({ behavior: "smooth" });
-                            }}
-                        >
-                            <MapIcon size={14} />
-                            {t("driver.viewFullMap", "View Full Map")}
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            {hotspotsList.length > 0 && (
+                                <button
+                                    type="button"
+                                    className="view-map-btn"
+                                    onClick={() => setShowHotspots((prev) => !prev)}
+                                >
+                                    <Flame size={14} />
+                                    {showHotspots ? "Hide Hotspots" : `Show Hotspots (${hotspotsList.length})`}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="view-map-btn"
+                                onClick={() => {
+                                    setSelectedReport(null);
+                                    setSelectedHotspotId(null);
+                                    scrollToSection("driver-map", "map");
+                                }}
+                            >
+                                <MapIcon size={14} />
+                                {t("driver.viewFullMap", "View Full Map")}
+                            </button>
+                        </div>
                     </div>
 
                     {gpsError && (
@@ -632,12 +847,24 @@ function DriverDashboard({ onBack = () => {} }) {
                     )}
 
                     <CollectionMap
-                        reports={pendingReports}
+                        reports={mapReports}
                         driverLocation={driverLocation}
-                        hotspots={[]}
-                        showHotspotsLayer={false}
+                        hotspots={hotspotsList}
+                        showHotspotsLayer={showHotspots}
                         selectedReportId={selectedReport?.id}
-                        onSelectReport={(report) => setSelectedReport(report)}
+                        selectedHotspotId={selectedHotspotId}
+                        onSelectReport={(report) => {
+                            setSelectedHotspotId(null);
+                            setSelectedReport(report);
+                        }}
+                        onSelectHotspot={(hotspot) => {
+                            setSelectedReport(null);
+                            setSelectedHotspotId(hotspot?.id || null);
+                        }}
+                        onClearSelection={() => {
+                            setSelectedReport(null);
+                            setSelectedHotspotId(null);
+                        }}
                         routeCoordinates={routeData.coordinates}
                         routeStops={routeData.stops}
                         height="clamp(280px, 38vh, 460px)"
@@ -653,7 +880,14 @@ function DriverDashboard({ onBack = () => {} }) {
                         </p>
                     </div>
 
-                    {routeData.isCalculated && (
+                    {routeNotice && (
+                        <div className="gps-error-alert">
+                            <Compass size={15} />
+                            <span>{routeNotice}</span>
+                        </div>
+                    )}
+
+                    {routeData.isCalculated && routeData.stops.length > 0 && (
                         <div className="route-stats-pill">
                             <strong>{routeData.stops.length}</strong> {t("driver.stops", "Stops")} •{" "}
                             <strong>{routeData.distanceKm} km</strong> • ~
@@ -684,29 +918,25 @@ function DriverDashboard({ onBack = () => {} }) {
                             <span className="chips-heading">{t("driver.collectionSequence", "Collection Sequence")}:</span>
                             <div className="chips-horizontal-scroll">
                                 {routeData.stops.map((stop, index) => (
-                                    <div
+                                    <button
+                                        type="button"
                                         key={stop.id || index}
-                                        className={`stop-chip ${getSeverityClass(stop.severity)} ${
+                                        className={`stop-chip ${
                                             selectedReport?.id === stop.id ? "active" : ""
                                         }`}
                                         onClick={() => {
                                             setSelectedReport(stop);
-                                            const el = document.getElementById("driver-map");
-                                            if (el) el.scrollIntoView({ behavior: "smooth" });
+                                            scrollToSection("driver-map", "map");
                                         }}
                                     >
-                                        <span className="stop-index-circle">
-                                            #{index + 1}
+                                        <span className="chip-index">#{index + 1}</span>
+                                        <span className="chip-id">{stop.category || "Waste"}</span>
+                                        <span className="chip-category">
+                                            {typeof stop.location?.latitude === "number"
+                                                ? `${stop.location.latitude.toFixed(3)}, ${stop.location.longitude.toFixed(3)}`
+                                                : "GPS"}
                                         </span>
-                                        <div className="stop-chip-info">
-                                            <strong>{stop.category || "Waste"}</strong>
-                                            <span>
-                                                {typeof stop.location?.latitude === "number"
-                                                    ? `${stop.location.latitude.toFixed(4)}, ${stop.location.longitude.toFixed(4)}`
-                                                    : "GPS"}
-                                            </span>
-                                        </div>
-                                    </div>
+                                    </button>
                                 ))}
                             </div>
                         </div>
@@ -717,7 +947,7 @@ function DriverDashboard({ onBack = () => {} }) {
                 <section className="driver-requests-section" id="driver-requests">
                     <div className="section-title-row">
                         <div>
-                            <h2>{t("driver.todaysTasks", "Today's Collection Tasks")}</h2>
+                            <h2>{t("driver.todays", "Today's Collection Tasks")}</h2>
                         </div>
                         <div className="filter-pill-group">
                             <button
@@ -726,6 +956,13 @@ function DriverDashboard({ onBack = () => {} }) {
                             >
                                 <span>{t("driver.filterPending", "Pending")}</span>
                                 <span className="pill-badge">{pendingReports.length}</span>
+                            </button>
+                            <button
+                                className={`task-filter-pill ${taskFilter === "high" ? "active" : ""}`}
+                                onClick={() => setTaskFilter("high")}
+                            >
+                                <span>{t("driver.highPriority", "High")}</span>
+                                <span className="pill-badge">{highCount}</span>
                             </button>
                             <button
                                 className={`task-filter-pill ${taskFilter === "collected" ? "active" : ""}`}
@@ -748,15 +985,29 @@ function DriverDashboard({ onBack = () => {} }) {
                         <div className="empty-requests-card">
                             <CheckCircle size={44} color="#16a34a" />
                             <h3>{t("driver.allClear", "All Clear!")}</h3>
-                            <p>{t("driver.allClearDesc", "No waste collection reports in this queue.")}</p>
+                            <p>{t("driver.noPendingPickups", "No waste collection reports in this queue.")}</p>
+                            <button
+                                type="button"
+                                className="empty-refresh-btn"
+                                onClick={refreshReports}
+                                disabled={isRefreshingReports}
+                            >
+                                <RefreshCw size={14} className={isRefreshingReports ? "spin-icon" : ""} />
+                                {t("driver.checkForNew", "Check for New Reports")}
+                            </button>
                         </div>
                     ) : (
                         <div className="driver-reports-list">
                             {displayedReports.map((report) => {
-                                const isCollected = report.status === "collected";
                                 const isVerified =
                                     report.verificationStatus === "verified" ||
                                     report.status === "verified";
+                                const isCollected = report.status === "collected" && !isVerified;
+                                const isCollecting = collectingIds.has(report.id);
+                                const isVerifying = verifyingIds.has(report.id);
+                                const hasCoords =
+                                    typeof report.location?.latitude === "number" &&
+                                    typeof report.location?.longitude === "number";
 
                                 return (
                                     <div
@@ -770,7 +1021,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                         }`}
                                     >
                                         <div className="driver-card-header">
-                                            <span className={`status-badge-chip ${report.status}`}>
+                                            <span className={`status-badge-chip ${isVerified ? "verified" : report.status || "pending"}`}>
                                                 {isVerified
                                                     ? `✓ ${t("status.verified", "Verified")}`
                                                     : isCollected
@@ -800,7 +1051,10 @@ function DriverDashboard({ onBack = () => {} }) {
                                                     <div className="mini-metric">
                                                         <span>{t("myReports.aiSeverity", "AI Severity")}:</span>
                                                         <strong className={getSeverityClass(report.severity)}>
-                                                            {t(`status.${report.severity?.toLowerCase() || "low"}`, report.severity || "Low")}
+                                                            {t(
+                                                                `status.${String(report.severity || "low").toLowerCase()}`,
+                                                                report.severity || "Low"
+                                                            )}
                                                         </strong>
                                                     </div>
 
@@ -813,7 +1067,7 @@ function DriverDashboard({ onBack = () => {} }) {
                                                 <div className="driver-meta-line">
                                                     <MapPin size={13} />
                                                     <span>
-                                                        {typeof report.location?.latitude === "number"
+                                                        {hasCoords
                                                             ? `${report.location.latitude.toFixed(5)}, ${report.location.longitude.toFixed(5)}`
                                                             : "Location N/A"}
                                                     </span>
@@ -830,22 +1084,53 @@ function DriverDashboard({ onBack = () => {} }) {
 
                                         <div className="driver-card-actions">
                                             <button
+                                                type="button"
                                                 className="btn-locate"
                                                 onClick={() => {
+                                                    setSelectedHotspotId(null);
                                                     setSelectedReport(report);
-                                                    const el = document.getElementById("driver-map");
-                                                    if (el) el.scrollIntoView({ behavior: "smooth" });
+                                                    scrollToSection("driver-map", "map");
                                                 }}
                                             >
                                                 <MapPin size={15} /> {t("driver.locateOnMap", "Locate")}
                                             </button>
 
+                                            {hasCoords && (
+                                                <a
+                                                    className="btn-open-maps"
+                                                    href={`https://www.google.com/maps/dir/?api=1&destination=${report.location.latitude},${report.location.longitude}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                >
+                                                    <ExternalLink size={14} /> {t("driver.openInMaps", "Directions")}
+                                                </a>
+                                            )}
+
                                             {!isCollected && !isVerified && (
                                                 <button
+                                                    type="button"
                                                     className="btn-collect"
+                                                    disabled={isCollecting}
                                                     onClick={() => handleCollectReport(report.id)}
                                                 >
-                                                    <Check size={16} /> {t("driver.markCollected", "Mark Waste Collected")}
+                                                    <Check size={16} />{" "}
+                                                    {isCollecting
+                                                        ? "Updating..."
+                                                        : t("driver.markCollected", "Mark as Collected")}
+                                                </button>
+                                            )}
+
+                                            {isCollected && !isVerified && (
+                                                <button
+                                                    type="button"
+                                                    className="btn-collect"
+                                                    disabled={isVerifying}
+                                                    onClick={() => handleVerifyReport(report.id)}
+                                                >
+                                                    <ShieldCheck size={16} />{" "}
+                                                    {isVerifying
+                                                        ? "Verifying..."
+                                                        : t("admin.verifyReport", "Verify (+10 pts)")}
                                                 </button>
                                             )}
                                         </div>
@@ -855,16 +1140,75 @@ function DriverDashboard({ onBack = () => {} }) {
                         </div>
                     )}
                 </section>
+
+                {/* 4. RECURRING HOTSPOTS AWARENESS (MUNICIPAL OPERATIONS) */}
+                {hotspotsList.length > 0 && (
+                    <section className="municipal-hotspots-section" id="driver-hotspots">
+                        <div className="section-title-row">
+                            <div>
+                                <div className="hotspot-badge-tag-orange">
+                                    <Flame size={13} />
+                                    Recurring Dumping Zones ({hotspotsList.length})
+                                </div>
+                                <h2>Priority Municipal Hotspots</h2>
+                            </div>
+                        </div>
+
+                        <div className="municipal-hotspots-stack">
+                            {hotspotsList.slice(0, 5).map((hotspot) => {
+                                const isHigh = hotspot.risk_level === "HIGH";
+                                return (
+                                    <div
+                                        key={hotspot.id}
+                                        className={`municipal-hotspot-card ${isHigh ? "high-priority" : "medium-priority"}`}
+                                    >
+                                        <div className="m-hotspot-header">
+                                            <span className={`m-risk-badge ${isHigh ? "high" : "medium"}`}>
+                                                {hotspot.risk_level} Risk
+                                            </span>
+                                            <span className="m-score-tag">
+                                                Score: {hotspot.risk_score}/100
+                                            </span>
+                                        </div>
+
+                                        <div className="m-hotspot-body-grid">
+                                            <div>
+                                                <span className="m-sub-label">Category:</span>
+                                                <strong className="m-sub-val">{hotspot.dominant_category || "Mixed Waste"}</strong>
+                                            </div>
+                                            <div>
+                                                <span className="m-sub-label">Reports:</span>
+                                                <strong className="m-sub-val">{hotspot.report_count}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div className="m-hotspot-actions">
+                                            <button
+                                                type="button"
+                                                className="btn-m-view-map"
+                                                onClick={() => {
+                                                    setShowHotspots(true);
+                                                    setSelectedReport(null);
+                                                    setSelectedHotspotId(hotspot.id);
+                                                    scrollToSection("driver-map", "map");
+                                                }}
+                                            >
+                                                <MapPin size={14} /> View on Map
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
             </main>
 
             {/* FIXED BOTTOM NAVIGATION */}
             <nav className="driver-bottom-nav">
                 <button
                     className={`bottom-nav-item ${mobileTab === "home" ? "active" : ""}`}
-                    onClick={() => {
-                        setMobileTab("home");
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={() => scrollToSection("top", "home")}
                 >
                     <LayoutDashboard size={20} />
                     <span>{t("driver.navHome", "Dashboard")}</span>
@@ -872,23 +1216,23 @@ function DriverDashboard({ onBack = () => {} }) {
 
                 <button
                     className={`bottom-nav-item ${mobileTab === "map" ? "active" : ""}`}
-                    onClick={() => {
-                        setMobileTab("map");
-                        const el = document.getElementById("driver-map");
-                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                    }}
+                    onClick={() => scrollToSection("driver-map", "map")}
                 >
                     <MapIcon size={20} />
-                    <span>{t("driver.navMap", "Route Map")}</span>
+                    <span>{t("driver.navMap", "Map")}</span>
+                </button>
+
+                <button
+                    className={`bottom-nav-item ${mobileTab === "route" ? "active" : ""}`}
+                    onClick={() => scrollToSection("driver-route", "route")}
+                >
+                    <Navigation size={20} />
+                    <span>{t("driver.navRoute", "Route")}</span>
                 </button>
 
                 <button
                     className={`bottom-nav-item ${mobileTab === "tasks" ? "active" : ""}`}
-                    onClick={() => {
-                        setMobileTab("tasks");
-                        const el = document.getElementById("driver-requests");
-                        if (el) el.scrollIntoView({ behavior: "smooth" });
-                    }}
+                    onClick={() => scrollToSection("driver-requests", "tasks")}
                 >
                     <ListTodo size={20} />
                     <span>{t("driver.navTasks", "Tasks")}</span>
